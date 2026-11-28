@@ -147,8 +147,12 @@ case "$act" in
     if [ "$want" = "1" ]; then
       grep -q 'googlevideo' "$RULES" 2>/dev/null || \
         sed -i 's|^  # === VIDEO-BEGIN ===|  # === VIDEO-BEGIN ===\n  - DOMAIN-SUFFIX,googlevideo.com|' "$RULES"
+      # youtubei.googleapis.com — InnerTube API приложения YouTube: с РФ-IP
+      # соединение открывается, но ответа нет (0 байт), лента остаётся скелетоном
+      grep -q 'youtubei.googleapis.com' "$RULES" 2>/dev/null || \
+        sed -i 's|^  # === VIDEO-BEGIN ===|  # === VIDEO-BEGIN ===\n  - DOMAIN-SUFFIX,youtubei.googleapis.com|' "$RULES"
     else
-      sed -i '/googlevideo/d' "$RULES"
+      sed -i '/googlevideo/d;/youtubei.googleapis.com/d' "$RULES"
     fi
     reload_rules
     printf 'Content-Type: application/json\n\n{"ok":true,"video":%s}\n' "$want"
