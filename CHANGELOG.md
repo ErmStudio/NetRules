@@ -1,5 +1,9 @@
 # История изменений
 
+## 2.2.6 — 2026-11-28
+
+### Вход в OpenAI/Codex: «unsupported_country_region_territory»
+Браузер открывал `auth.openai.com` по **HTTP/3 (QUIC)**, а редирект в mihomo работает только по TCP — QUIC уходил напрямую с российского IP, и OpenAI видел РФ. Подтверждено по conntrack: с ПК шли живые потоки UDP:443 на Cloudflare (`104.18.x`). В `quic_block.sh` добавлена блокировка QUIC для 15 подсетей Cloudflare (для Google она уже была): браузеры получают ICMP-отказ и откатываются на TCP, дальше запрос идёт по правилам через `PROXY`. Проверено: `auth.openai.com` → 302, `chatgpt.com` → 200, выход FI.
 ## 2.2.5 — 2026-11-28
 
 ### `docs/AGENT-BRIEF.md` — быстрый вход для нового агента
