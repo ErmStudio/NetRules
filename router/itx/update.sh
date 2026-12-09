@@ -56,6 +56,9 @@ say "проверено узлов: $(wc -l < /tmp/itx-geo.txt)"
 /opt/etc/init.d/S95itx restart >/dev/null 2>&1
 sleep 3
 
+# Rebuild Mihomo's generated country groups from the refreshed main and ITX lists.
+/opt/bin/python3 /opt/etc/mihomo/update.py >> "$LOG" 2>&1 || { say "не удалось обновить группы Claude в конфиге mihomo"; exit 1; }
+
 # перечит конфиг mihomo (провайдер socks обновился)
 . /opt/etc/mihomo/ui.conf
 S="${MIHOMO_SECRET:-change-me}"

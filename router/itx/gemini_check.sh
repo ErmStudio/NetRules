@@ -15,14 +15,14 @@ case "$CODE" in
   403|429) echo blocked; exit ;;
 esac
 
-# согласие на cookies — реальную проверку не пройти
-if grep -q "consent\." "$BODY" 2>/dev/null; then echo unknown; exit; fi
-
 # флаг доступности в служебном объекте страницы
-if grep -q '45631641\\\?":true\|,null,true' "$BODY" 2>/dev/null; then
+if grep -q '45631641[^,}]*true\|,null,true' "$BODY" 2>/dev/null; then
   echo available
-elif grep -q '45631641\\\?":false' "$BODY" 2>/dev/null; then
+elif grep -q '45631641[^,}]*false' "$BODY" 2>/dev/null; then
   echo partial
+elif grep -q "consent\." "$BODY" 2>/dev/null; then
+  # Ссылка согласия сама по себе не отменяет региональный флаг выше.
+  echo unknown
 else
   echo unknown
 fi

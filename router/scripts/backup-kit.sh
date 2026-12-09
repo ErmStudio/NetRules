@@ -21,13 +21,43 @@ trap 'rm -f "$LOCK"' EXIT
 
 # дополнительные файлы в сегодняшний бэкап (если backup.sh уже создал каталог)
 if [ -d "$DST" ]; then
-  for f in ui.conf VERSION countries.txt device-names.txt; do
+  for f in ui.conf VERSION countries.txt device-names.txt claude-country claude-countries.json claude-geo.json rules-claude.yaml template.yaml; do
     [ -f "$SRC/$f" ] && cp -f "$SRC/$f" "$DST/" 2>/dev/null
   done
   if [ -d /opt/etc/nfqws2/lists ]; then
     mkdir -p "$DST/nfqws2-lists"
     cp -f /opt/etc/nfqws2/lists/* "$DST/nfqws2-lists/" 2>/dev/null
   fi
+fi
+
+# --- обновление содержимого кита из живого стека ---
+# Кит собирался руками 27.11 и дальше только копировался на флешку: файлы в нём были
+# старше самого стека, то есть после смерти USB восстановились бы древние скрипты.
+if [ -d "$KIT" ]; then
+  mkdir -p "$KIT/init.d" "$KIT/mihomo/www" "$KIT/nfqws2/lists"
+  for f in S28mihomo S51nfqws2 S95restore-kit S96mihomo-watchdog \
+           S97mihomo-autoupdate S98mihomo-ui S99mihomo; do
+    [ -f "/opt/etc/init.d/$f" ] && cp -f "/opt/etc/init.d/$f" "$KIT/init.d/" 2>/dev/null
+  done
+  for f in "$SRC"/*.sh "$SRC"/*.py "$SRC"/*.yaml \
+           "$SRC/ui.conf" "$SRC/sub.url" "$SRC/config.yaml" \
+           "$SRC/VERSION" "$SRC/countries.txt" "$SRC/device-names.txt" \
+           "$SRC/authorized_keys" "$SRC/claude-countries.json" "$SRC/claude-geo.json"; do
+    [ -f "$f" ] && cp -f "$f" "$KIT/mihomo/" 2>/dev/null
+  done
+  [ -d "$SRC/www" ] && cp -a "$SRC/www/." "$KIT/mihomo/www/" 2>/dev/null
+  [ -f /opt/etc/nfqws2/nfqws2.conf ] && cp -f /opt/etc/nfqws2/nfqws2.conf "$KIT/nfqws2/" 2>/dev/null
+  [ -d /opt/etc/nfqws2/lists ] && cp -f /opt/etc/nfqws2/lists/* "$KIT/nfqws2/lists/" 2>/dev/null
+  chmod 600 "$KIT/mihomo/ui.conf" "$KIT/mihomo/sub.url" 2>/dev/null
+  (
+    echo "Restore kit — Keenetic Hopper KN-3811"
+    echo "Собрано: $(date '+%F %T')"
+    echo
+    cd "$KIT" && find . -type f ! -name 'MANIFEST.txt*' | sort | while read -r p; do
+      printf "%8s  %s  %s\n" "$(wc -c < "$p")" "$(md5sum "$p" | cut -d' ' -f1)" "${p#./}"
+    done
+  ) > "$KIT/MANIFEST.txt.new" 2>/dev/null && mv -f "$KIT/MANIFEST.txt.new" "$KIT/MANIFEST.txt"
+  echo "$(date '+%F %T') кит пересобран из /opt/etc/mihomo" >> $LOG
 fi
 
 # restore-kit: копируем через временный каталог, чтобы не потерять старый при сбое

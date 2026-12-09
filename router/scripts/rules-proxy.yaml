@@ -4,10 +4,11 @@ payload:
   - DOMAIN-SUFFIX,chatgpt.com
   - DOMAIN-SUFFIX,oaistatic.com
   - DOMAIN-SUFFIX,oaiusercontent.com
-  - DOMAIN-SUFFIX,anthropic.com
-  - DOMAIN-SUFFIX,claude.ai
   - DOMAIN-SUFFIX,sora.com
   - DOMAIN-KEYWORD,openai
+  - DOMAIN-SUFFIX,nousresearch.com
+  - DOMAIN-SUFFIX,openrouter.ai
+  - DOMAIN-SUFFIX,net.anydesk.com
 
   # --- вход/авторизация ChatGPT (официальный allowlist OpenAI) ---
   - DOMAIN,challenges.cloudflare.com
@@ -47,6 +48,8 @@ payload:
 
 
   - DOMAIN-SUFFIX,ssp.optimo-media.ru
+  # зеркало релизов git.gtahub.st (302 → lucia.best): без прокси отдаёт по 0.5 КБ/с
+  - DOMAIN-SUFFIX,lucia.best
 
   # === SOCIAL-BEGIN ===
   # Соцсети Meta: по умолчанию через VPN (можно выключить в панели)

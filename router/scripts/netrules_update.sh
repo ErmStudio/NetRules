@@ -47,11 +47,13 @@ mkdir -p "$BK" 2>/dev/null
 cp -a $BASE/www "$BK/" 2>/dev/null
 cp -a $BASE/*.sh "$BK/" 2>/dev/null
 cp -f $BASE/VERSION "$BK/VERSION" 2>/dev/null
+cp -p $BASE/template.yaml $BASE/rules-claude.yaml "$BK/" 2>/dev/null
 
 # код (пользовательские данные не трогаем)
 cp -f "$DIR/router/www/index.html" $BASE/www/ 2>/dev/null
 cp -f "$DIR/router/www/cgi-bin/api.cgi" $BASE/www/cgi-bin/ 2>/dev/null
-for f in "$DIR"/router/scripts/*.sh "$DIR/router/scripts/update.py" "$DIR/router/scripts/lighttpd.conf"; do
+cp -f "$DIR/router/scripts/template.yaml" "$DIR/router/scripts/rules-claude.yaml" $BASE/ 2>/dev/null
+for f in "$DIR"/router/scripts/*.sh "$DIR/router/scripts/update.py" "$DIR/router/scripts/claude_geo_check.py" "$DIR/router/scripts/lighttpd.conf"; do
   [ -f "$f" ] || continue
   b=$(basename "$f")
   case "$b" in

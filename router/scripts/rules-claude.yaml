@@ -1,0 +1,11 @@
+payload:
+  # Claude Code — core API, login, updates and supported Claude app hosts.
+  # Shared telemetry and generic Sentry/Datadog/Statsig domains are intentionally omitted.
+  - DOMAIN-SUFFIX,anthropic.com
+  - DOMAIN-SUFFIX,claude.ai
+  - DOMAIN-SUFFIX,claude.com
+  - DOMAIN-SUFFIX,clau.de
+  - DOMAIN-SUFFIX,claudeusercontent.com
+  - DOMAIN-SUFFIX,claudemcpclient.com
+  - DOMAIN,anthropic.auth0.com
+  - DOMAIN,code.claude.com

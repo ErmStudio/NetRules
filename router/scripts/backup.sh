@@ -8,7 +8,7 @@ STATUS=$SRC/restore-kit-status.txt
 mkdir -p "$DST" || exit 1
 
 # конфиги
-for f in traffic.csv nodes_health.json config.yaml template.yaml rules-proxy.yaml rules-itx.yaml rules-ads.yaml sub.url ui.conf ui.conf.example VERSION countries.txt device-names.txt; do
+for f in traffic.csv nodes_health.json config.yaml template.yaml rules-proxy.yaml rules-claude.yaml rules-itx.yaml rules-ads.yaml sub.url ui.conf ui.conf.example VERSION countries.txt device-names.txt claude-country claude-countries.json claude-geo.json; do
   [ -f "$SRC/$f" ] && cp -f "$SRC/$f" "$DST/" 2>/dev/null
 done
 [ -f /opt/etc/nfqws2/nfqws2.conf ] && cp -f /opt/etc/nfqws2/nfqws2.conf "$DST/" 2>/dev/null
@@ -64,9 +64,11 @@ else
   echo "$(date '+%F %T') ВНИМАНИЕ: restore-kit не скопирован" >> $LOG
 fi
 # проверка целостности restore-kit: ключевые файлы должны быть на месте
+# (структура кита: mihomo/* + MANIFEST.txt; старые пути ui.conf/scripts/www давали
+# ложное «restore-kit неполный» каждый день в 05:10)
 KITOK=1
 MISSING=""
-for f in ui.conf sub.url config.yaml scripts/www/index.html scripts/www/cgi-bin/api.cgi; do
+for f in mihomo/ui.conf mihomo/sub.url mihomo/config.yaml mihomo/www/index.html mihomo/www/cgi-bin/api.cgi MANIFEST.txt; do
   if [ ! -s "/storage/restore-kit/$f" ]; then
     KITOK=0
     MISSING="$MISSING $f"

@@ -9,6 +9,7 @@ AUTH="Authorization: Bearer $SECRET"
 API="${MIHOMO_API:-http://127.0.0.1:9090}"
 LOG=/opt/var/log/mihomo-watchdog.log
 PIDF=/opt/var/run/mihomo-watchdog.pid
+NETFILTER_LOG=/opt/var/log/mihomo-netfilter.log
 
 if [ -f "$PIDF" ] && kill -0 "$(cat $PIDF 2>/dev/null)" 2>/dev/null; then
   echo "watchdog already running"
@@ -21,6 +22,9 @@ pinfails=0
 restarts=0
 soft=0
 window=$(date +%s)
+tailscale_retry_after=0
+tailscale_wait_logged=0
+rules_wait_logged=0
 
 say() { echo "$(date '+%F %T') $1" >> $LOG; }
 notified_at=0
@@ -32,10 +36,67 @@ notify_once() {
   fi
 }
 
+snapshot_netfilter() {
+  {
+    echo "===== $(date '+%F %T') ====="
+    echo "[filter/FORWARD]"
+    iptables -S FORWARD 2>&1
+    echo "[filter/ts-forward]"
+    iptables -S ts-forward 2>&1
+    echo "[filter/INPUT]"
+    iptables -S INPUT 2>&1
+    echo "[filter/ts-input]"
+    iptables -S ts-input 2>&1
+    echo "[nat/PREROUTING]"
+    iptables -t nat -S PREROUTING 2>&1
+    echo "[nat/MH_REDIR]"
+    iptables -t nat -S MH_REDIR 2>&1
+    echo "[nat/POSTROUTING]"
+    iptables -t nat -S POSTROUTING 2>&1
+    echo "[nat/ts-postrouting]"
+    iptables -t nat -S ts-postrouting 2>&1
+    echo "[mangle/PREROUTING]"
+    iptables -t mangle -S PREROUTING 2>&1
+    echo "[mangle/MH_MARK]"
+    iptables -t mangle -S MH_MARK 2>&1
+  } >> "$NETFILTER_LOG"
+}
+
+redir_ok() {
+  iptables -t nat -S MH_REDIR 2>/dev/null | grep -q -- "REDIRECT --to-ports 7892"
+}
+
+mark_ok() {
+  iptables -t mangle -S PREROUTING 2>/dev/null | grep -q -- "-j MH_MARK" &&
+    iptables -t mangle -S MH_MARK 2>/dev/null | grep -q -- "-j MARK"
+}
+
+tailscale_firewall_ok() {
+  [ -f /opt/etc/mihomo/tailscale.disabled ] && return 0
+  [ -f /opt/var/run/tailscale.transition ] && return 0
+  ip link show tailscale0 >/dev/null 2>&1 || return 0
+  iptables -S INPUT 2>/dev/null | grep -q -- "-j ts-input" &&
+    iptables -S ts-input 2>/dev/null | grep -q -- "-i tailscale0 -j ACCEPT" &&
+    iptables -S FORWARD 2>/dev/null | grep -q -- "-j ts-forward" &&
+    iptables -S ts-forward 2>/dev/null | grep -q -- "-i tailscale0" &&
+    iptables -t nat -S POSTROUTING 2>/dev/null | grep -q -- "-j ts-postrouting" &&
+    iptables -t nat -S ts-postrouting 2>/dev/null | grep -q -- "MASQUERADE"
+}
+
+firewall_tables_ready() {
+  iptables -S INPUT >/dev/null 2>&1 &&
+    iptables -S FORWARD >/dev/null 2>&1 &&
+    iptables -t nat -S POSTROUTING >/dev/null 2>&1 &&
+    iptables -t mangle -S PREROUTING >/dev/null 2>&1
+}
+
 probe() {
-  C=$(/opt/bin/curl -s -o /dev/null -w "%{http_code}" --max-time 8 \
-      --proxy "http://127.0.0.1:7890" "http://www.gstatic.com/generate_204" 2>/dev/null)
-  [ "$C" = "204" ]
+  # Ask Mihomo to test the currently selected PROXY group member directly.
+  # A normal curl to gstatic follows the DIRECT rule and does not test proxy health.
+  R=$(/opt/bin/curl -s --max-time 8 -H "$AUTH" \
+      "$API/proxies/PROXY/delay?url=http%3A%2F%2Fwww.gstatic.com%2Fgenerate_204&timeout=5000" 2>/dev/null)
+  D=$(printf '%s' "$R" | sed -n 's/.*"delay":[[:space:]]*\([0-9][0-9]*\).*/\1/p')
+  [ -n "$D" ] && [ "$D" -gt 0 ]
 }
 
 set_proxy() {
@@ -46,9 +107,10 @@ set_auto() {
   if [ -f /opt/var/run/itx.pid ] && kill -0 "$(cat /opt/var/run/itx.pid 2>/dev/null)" 2>/dev/null; then
     set_proxy "ITX"
     say "основная подписка не отвечает — переключил на ITX"
-    notify_once "NetRules: основная подписка не отвечает, переключил на ITX"
+    echo ITX
   else
     set_proxy "AUTO"
+    echo AUTO
   fi
 }
 
@@ -65,16 +127,57 @@ while true; do
     continue
   fi
 
-  # правила перенаправления могли пропасть (ndm перезаписывает nat) — восстанавливаем
-  if ! iptables -t nat -S 2>/dev/null | grep -q "to-ports 7892"; then
-    say "правила перенаправления пропали — восстанавливаю"
-    /bin/sh /opt/etc/mihomo/rules.sh apply >> $LOG 2>&1
-    sleep 1
-    if iptables -t nat -S 2>/dev/null | grep -q "to-ports 7892"; then
-      say "правила восстановлены"
-      notify_once "NetRules: правила перенаправления пропали и были восстановлены"
+  # Keenetic can rebuild netfilter tables; snapshot before restoring custom rules.
+  if ! redir_ok || ! mark_ok; then
+    if ! firewall_tables_ready; then
+      if [ "$rules_wait_logged" = "0" ]; then
+        say "iptables занят или таблицы перестраиваются — жду перед восстановлением правил NetRules"
+        rules_wait_logged=1
+      fi
     else
-      say "не удалось восстановить правила"
+      rules_wait_logged=0
+      snapshot_netfilter
+      REDIR_STATE=ok; redir_ok || REDIR_STATE=missing
+      MARK_STATE=ok; mark_ok || MARK_STATE=missing
+      say "правила NetRules в nat/mangle пропали (REDIRECT=$REDIR_STATE, MH_MARK=$MARK_STATE) — восстанавливаю"
+      /bin/sh /opt/etc/mihomo/rules.sh apply >> $LOG 2>&1
+      sleep 1
+      if redir_ok && mark_ok; then
+        say "правила NetRules в nat/mangle восстановлены"
+        # Keenetic сносит mangle-цепочку на каждом продлении DHCP по внешнему интерфейсу
+        # (раз в 30 минут), при этом REDIRECT в nat остаётся и прокси работает. О таких
+        # пропажах только пишем в журнал; в Telegram — лишь если ломался REDIRECT.
+        [ "$REDIR_STATE" = "missing" ] && notify_once "NetRules: правила firewall восстановлены (см. журнал)"
+      else
+        say "не удалось восстановить все правила NetRules"
+      fi
+    fi
+  fi
+
+  # NDMS may also remove Tailscale's forwarding/NAT hooks; restarting only
+  # tailscaled makes it recreate its own chains from the saved preferences.
+  if ! tailscale_firewall_ok; then
+    now=$(date +%s)
+    if ! firewall_tables_ready; then
+      if [ "$tailscale_wait_logged" = "0" ]; then
+        say "iptables занят или таблицы перестраиваются — жду перед проверкой Tailscale"
+        tailscale_wait_logged=1
+      fi
+    elif [ "$now" -lt "$tailscale_retry_after" ]; then
+      :
+    else
+      tailscale_wait_logged=0
+      snapshot_netfilter
+      say "правила firewall Tailscale пропали — перезапускаю tailscaled"
+      /opt/etc/init.d/S52tailscale restart >> $LOG 2>&1
+      tailscale_retry_after=$((now + 30))
+      sleep 2
+      if tailscale_firewall_ok; then
+        say "правила firewall Tailscale восстановлены"
+        notify_once "NetRules: firewall Tailscale восстановлен"
+      else
+        say "правила firewall Tailscale пока не восстановлены; следующая попытка не раньше чем через 30 секунд"
+      fi
     fi
   fi
 
@@ -84,11 +187,32 @@ while true; do
     . /opt/etc/mihomo/ui.conf 2>/dev/null
     PIN="${ITX_PIN:-}"
     if [ -n "$PIN" ]; then
-      CUR=$(/opt/bin/curl -s --max-time 5 -H "$AUTH" "$API/proxies/ITX" 2>/dev/null | sed -n 's/.*"now":"\([^"]*\)".*/\1/p')
-      if [ "$CUR" != "$PIN" ]; then
-        /opt/bin/curl -s -o /dev/null --max-time 8 -X PUT -H "$AUTH" \
-          -H "Content-Type: application/json" -d "{\"name\":\"$PIN\"}" "$API/proxies/ITX" 2>/dev/null
-        say "восстановил узел ITX: $PIN"
+      ITXJSON=$(/opt/bin/curl -s --max-time 5 -H "$AUTH" "$API/proxies/ITX" 2>/dev/null)
+      CUR=$(printf '%s' "$ITXJSON" | sed -n 's/.*"now":"\([^"]*\)".*/\1/p')
+      ALL=$(printf '%s' "$ITXJSON" | sed -n 's/.*"all":\[\([^]]*\)\].*/\1/p' | tr ',' '\n' | tr -d '"')
+      # Имена узлов содержат задержку и меняются при каждом обновлении подписки
+      # («ITX-08 DE 89ms» → «ITX-08 PL 77ms»). Ищем тот же узел по номеру.
+      NEWPIN=""
+      case "$ALL" in
+        *"$PIN"*) NEWPIN="$PIN" ;;
+        *)
+          PREFIX=$(printf '%s' "$PIN" | awk '{print $1}')
+          [ -n "$PREFIX" ] && NEWPIN=$(printf '%s\n' "$ALL" | grep -m1 "^$PREFIX ")
+          ;;
+      esac
+      if [ -z "$NEWPIN" ]; then
+        say "закреплённый узел $PIN исчез из подписки — снимаю закрепление, остаётся AUTO"
+        sed -i "s|^ITX_PIN=.*|ITX_PIN=\"\"|" /opt/etc/mihomo/ui.conf
+      else
+        if [ "$NEWPIN" != "$PIN" ]; then
+          say "узел $PIN переименован в подписке — закрепляю $NEWPIN"
+          sed -i "s|^ITX_PIN=.*|ITX_PIN=\"$NEWPIN\"|" /opt/etc/mihomo/ui.conf
+        fi
+        if [ "$CUR" != "$NEWPIN" ]; then
+          /opt/bin/curl -s -o /dev/null --max-time 8 -X PUT -H "$AUTH" \
+            -H "Content-Type: application/json" -d "{\"name\":\"$NEWPIN\"}" "$API/proxies/ITX" 2>/dev/null
+          say "восстановил узел ITX: $NEWPIN"
+        fi
       fi
     fi
   fi
@@ -134,13 +258,12 @@ while true; do
     say "прокси не отвечает ($fails из 6)"
 
     if [ "$fails" -eq 3 ] && [ "$soft" = "0" ]; then
-      set_auto
+      TARGET=$(set_auto)
       soft=1
-      say "мягкое лечение: переключил на авто-выбор без перезапуска"
-      notify_once "NetRules: прокси не отвечает, переключил на авто-выбор"
+      say "мягкое лечение: переключил PROXY на $TARGET без перезапуска"
+      notify_once "NetRules: прокси не отвечает, переключил PROXY на $TARGET"
       say "через минуту перепроверю скорость и закреплю быстрый узел"
       ( sleep 60; /opt/etc/mihomo/fullcheck.sh >/dev/null 2>&1 ) &
-      /bin/sh /opt/etc/mihomo/notify.sh "NetRules: прокси не отвечает, переключил на авто-выбор" >/dev/null 2>&1 &
       sleep 20
       continue
     fi
@@ -166,5 +289,5 @@ while true; do
   if [ "$(wc -l < $LOG 2>/dev/null || echo 0)" -gt 300 ]; then
     tail -n 60 $LOG > $LOG.tmp && mv $LOG.tmp $LOG
   fi
-  sleep 60
+  sleep 15
 done

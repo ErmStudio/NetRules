@@ -129,6 +129,7 @@ README.md, CHANGELOG.md, VERSION, LICENSE, NOTICE, CONTRIBUTING.md
 | `PROXY` | select | рабочий выбор: `AUTO` + узлы chroma + узлы ITX (`use: [itx]`) |
 | `ITX` | select | только узлы второй подписки (SOCKS через Xray) |
 | `GEMINI` | **fallback** | `ITX` → `ITXFAST` → `PROXY`: сначала узел ITX, потом другие узлы ITX, в крайнем случае закреплённый PROXY |
+| `CLAUDE` | select | выбор country group; только узлы с подтверждённым Cloudflare `loc`, из основной подписки и ITX |
 | `ITXFAST` | url-test | замер задержек узлов ITX |
 | `TEST` | select | песочница для замера скорости (порт 7893) |
 
@@ -139,7 +140,8 @@ README.md, CHANGELOG.md, VERSION, LICENSE, NOTICE, CONTRIBUTING.md
                               dns.quad9.net, doh.opendns.com, 8.8.8.8/8.8.4.4/1.1.1.1/1.0.0.1
 rules-ads.yaml      → REJECT (реклама, трекеры)
 rules-itx.yaml      → GEMINI (вся сессия Gemini: веб, приложение, аккаунт, OneGoogle)
-proxy-sites         → PROXY (openai, claude, photos.google, googlevideo, telegram-домены и др.)
+rules-claude.yaml   → CLAUDE (Claude Code и Claude app domains, отдельный выбор страны)
+proxy-sites         → PROXY (OpenAI, photos.google, googlevideo, Telegram и др.)
 MATCH               → DIRECT
 ```
 

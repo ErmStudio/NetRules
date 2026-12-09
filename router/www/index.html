@@ -21,6 +21,7 @@ h1{font-size:22px;margin:0;font-weight:700;letter-spacing:.3px;background:linear
 .sub{color:var(--dim);font-size:12px;margin-top:2px}
 .pills{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
 .pill{display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:12.5px;color:var(--dim)}
+.pill.ts-pill{gap:7px}.ts-toggle{position:relative;display:inline-flex;width:34px;height:19px;cursor:pointer}.ts-toggle input{display:none}.ts-track{position:absolute;inset:0;border-radius:99px;background:#2a3244;border:1px solid var(--line);transition:.2s}.ts-track:before{content:"";position:absolute;width:13px;height:13px;left:2px;top:2px;background:#c7d2e6;border-radius:50%;transition:.2s}.ts-toggle input:checked+.ts-track{background:linear-gradient(135deg,var(--acc),var(--acc2))}.ts-toggle input:checked+.ts-track:before{transform:translateX(15px);background:#08111f}.ts-toggle input:disabled+.ts-track{opacity:.55;cursor:wait}
 .dot{width:8px;height:8px;border-radius:50%;background:#5b6579}
 .dot.on{background:var(--ok);box-shadow:0 0 10px rgba(52,211,153,.8)}
 .dot.off{background:var(--bad);box-shadow:0 0 10px rgba(248,113,113,.6)}
@@ -299,6 +300,7 @@ button.primary:hover{box-shadow:0 12px 30px rgba(79,140,255,.5)}
       <div class="pill"><span class="dot" id="d-video"></span>видео</div>
       <div class="pill"><span class="dot" id="d-zapret"></span>zapret</div>
       <div class="pill" id="p-itx"><span class="dot" id="d-itx"></span>xray</div>
+      <div class="pill ts-pill" title="Tailscale: состояние VPN и subnet router"><span class="dot" id="d-tailscale"></span><span>Tailscale</span><label class="ts-toggle" title="Включить или выключить Tailscale subnet router"><input id="t-tailscale" type="checkbox"><span class="ts-track"></span></label></div>
     </div>
   </header>
 
@@ -471,6 +473,18 @@ button.primary:hover{box-shadow:0 12px 30px rgba(79,140,255,.5)}
   <!-- СЕРВИС -->
   <section id="view-service" class="hidden">
     <div class="col">
+      <div class="card compact" style="grid-column:span 12">
+        <div class="k" style="margin-bottom:8px">Claude Code · страна прокси</div>
+        <div class="srow" style="align-items:center;flex-wrap:wrap">
+          <span class="nm">Узлы выбранной страны из доступных подписок</span>
+          <span style="display:flex;gap:8px;align-items:center">
+            <select id="claude-country" disabled><option>загрузка…</option></select>
+            <button class="primary" id="claude-country-save" onclick="saveClaudeCountry()" disabled>Применить</button>
+          </span>
+        </div>
+        <div class="h" id="claude-country-state" style="margin-top:6px;white-space:normal">загружаю список стран…</div>
+        <div class="h" style="margin-top:3px;white-space:normal">Claude-домены используют отдельный пул. Внутри выбранной страны mihomo выбирает узел из основной и ITX-подписок; общий прокси не меняется.</div>
+      </div>
       <div class="card">
         <div class="k" style="margin-bottom:8px">Бэкапы конфигов</div>
         <div id="bk-list"><div class="srow"><span class="nm">загрузка…</span></div></div>
@@ -755,6 +769,13 @@ function loadCfg(){
 function refresh(){
   api('action=status').then(function(s){
     dot('#d-mihomo',s.mihomo);dot('#d-vpn',s.vpn);dot('#d-social',s.social);dot('#d-video',s.video);dot('#d-zapret',s.zapret);
+    var tsTip=s.tailscale_enabled?'Включён':'Выключен';
+    if(s.tailscale_ip) tsTip+=' · '+s.tailscale_ip;
+    if(s.tailscale_enabled&&!s.tailscale_up) tsTip+=' · нет соединения';
+    if(s.tailscale_up&&!s.tailscale_route) tsTip+=' · маршрут подсети не объявлен';
+    $('#d-tailscale').className='dot '+(s.tailscale_up&&s.tailscale_route?'on':(s.tailscale_enabled?'off':''));
+    $('#d-tailscale').parentElement.title=tsTip;
+    $('#t-tailscale').checked=!!s.tailscale_enabled;
     if($('#d-itx')) dot('#d-itx',s.itx);
     $('#v-uptime').textContent=fmtUp(s.uptime);
     animNum($('#v-nodes'),s.nodes,function(v){return Math.round(v);});
@@ -879,6 +900,14 @@ bindToggle('#t-vpn','toggle_vpn','Прокси включён','Прокси в�
 bindToggle('#t-social','toggle_social','Соцсети через прокси','Соцсети напрямую (zapret)');
 bindToggle('#t-video','toggle_video','Google видео через прокси','Google видео напрямую (zapret)');
 bindToggle('#t-zapret','toggle_zapret','Zapret включён','Zapret выключен');
+$('#t-tailscale').addEventListener('change',function(e){
+  var sw=e.target, want=sw.checked?1:0; sw.disabled=true;
+  fetch('/cgi-bin/api.cgi?action=tailscale_toggle&on='+want,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:''}).then(function(r){return r.json();}).then(function(d){
+    if(!d.ok) throw new Error(d.error||'ошибка');
+    toast(want?'Tailscale включён':'Tailscale выключен');
+    setTimeout(refresh,2500);
+  }).catch(function(err){sw.checked=!want;toast('Tailscale: '+err.message);}).finally(function(){sw.disabled=false;});
+});
 function loadItx(){
   api('action=itx_list').then(function(d){
     var s=document.getElementById('itx-sel');
@@ -1089,7 +1118,30 @@ function doUpdate(){
     else { $('#upd-state').textContent='ошибка: '+((d&&d.error)||'не удалось'); $('#btn-update').disabled=false; }
   }).catch(function(){ $('#upd-state').textContent='ошибка обновления'; $('#btn-update').disabled=false; });
 }
-function loadService(){ loadBackups(); loadTrafficDaily(); loadTgState(); checkVersion(false); }
+function loadService(){ loadBackups(); loadTrafficDaily(); loadTgState(); loadClaudeCountry(); checkVersion(false); }
+function loadClaudeCountry(){
+  var s=$('#claude-country'), b=$('#claude-country-save'), state=$('#claude-country-state');
+  api('action=claude_country_status').then(function(d){
+    if(!d||!d.ok||!d.countries||!d.countries.length){
+      s.disabled=true;b.disabled=true;state.textContent=(d&&d.error)||'Не удалось загрузить группы Claude';return;
+    }
+    s.innerHTML=d.countries.map(function(c){var n=c.name;if(n===c.code&&window.Intl&&Intl.DisplayNames)n=new Intl.DisplayNames(['ru'],{type:'region'}).of(c.code)||c.code;return '<option value="'+c.code+'"'+(c.nodes>0?'':' disabled')+'>'+n+' · '+c.nodes+' подтверждённых узлов</option>';}).join('');
+    s.value=d.selected||d.countries[0].code;s.disabled=false;
+    var c=d.countries.find(function(x){return x.code===s.value;})||d.countries[0];
+    var n=c.name;if(n===c.code&&window.Intl&&Intl.DisplayNames)n=new Intl.DisplayNames(['ru'],{type:'region'}).of(c.code)||c.code;
+    state.textContent=c.nodes>0?'Сейчас: '+n+'; подтверждено узлов с таким выходом: '+c.nodes+'.':'Сейчас выбрана '+n+', но выход в эту страну не подтверждён. Claude-трафик будет заблокирован, пока не найдутся подходящие узлы.';
+    b.disabled=!(c.nodes>0);
+    s.onchange=function(){var x=d.countries.find(function(y){return y.code===s.value;});b.disabled=!(x&&x.nodes>0);};
+  }).catch(function(){s.disabled=true;b.disabled=true;state.textContent='Не удалось загрузить список стран';});
+}
+function saveClaudeCountry(){
+  var s=$('#claude-country'), b=$('#claude-country-save'), state=$('#claude-country-state');
+  if(!s.value)return;b.disabled=true;
+  api('action=claude_country_set&country='+encodeURIComponent(s.value),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:''})
+    .then(function(d){if(!d||!d.ok)throw new Error((d&&d.error)||'ошибка');toast('Claude: страна изменена');loadClaudeCountry();})
+    .catch(function(e){state.textContent='Не удалось сменить страну: '+e.message;toast('Ошибка выбора страны');})
+    .finally(function(){b.disabled=false;});
+}
 function loadHistory(){
   api('action=history').then(function(d){
     var c=$('#delaychart'); if(!c||!c.getContext) return;

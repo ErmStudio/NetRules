@@ -16,6 +16,15 @@ case "$1" in
     rm -f $PIDF
     echo "watchdog stopped"
     ;;
+  restart)
+    # без этого «restart» молча ничего не делал и старый процесс продолжал работать
+    [ -f $PIDF ] && kill "$(cat $PIDF 2>/dev/null)" 2>/dev/null
+    rm -f $PIDF
+    sleep 1
+    ( /opt/etc/mihomo/watchdog.sh >/dev/null 2>&1 & )
+    sleep 1
+    echo "watchdog restarted"
+    ;;
   status)
     if [ -f $PIDF ] && kill -0 "$(cat $PIDF 2>/dev/null)" 2>/dev/null; then echo running; else echo stopped; fi
     ;;

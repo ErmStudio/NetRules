@@ -108,9 +108,17 @@ case "$act" in
     [ -z "$load" ] && load=0
     [ -z "$mihomem" ] && mihomem=0
     tg=0; grep -q '^TG_TOKEN="..' /opt/etc/mihomo/ui.conf 2>/dev/null && tg=1
-    printf '{"mihomo":%s,"vpn":%s,"video":%s,"social":%s,"zapret":%s,"itx":%s,"google_itx":%s,"tg":%s,"tg_notify":%s,"autosub":%s,"ads":%s,"autosub_h":"%s","nodes":%s,"last":"%s","uptime":%s,"memtotal":%s,"memavail":%s,"node":"%s","country":"%s","delay":"%s","mup":%s,"load":"%s","temp":%s,"cpu":%s,"mihomem":%s,"dl":%s,"ul":%s}\n' \
+    ts_enabled=1; [ -f /opt/etc/mihomo/tailscale.disabled ] && ts_enabled=0
+    ts_ip=""; ts_up=0; ts_route=0
+    TSCLI=/opt/tailscale/tailscale_1.104.7_arm64/tailscale
+    if [ "$ts_enabled" = "1" ] && [ -x "$TSCLI" ] && [ -S /opt/var/run/tailscaled.sock ]; then
+      ts_ip=$("$TSCLI" --socket=/opt/var/run/tailscaled.sock ip -4 2>/dev/null | head -1)
+      [ -n "$ts_ip" ] && ts_up=1
+      "$TSCLI" --socket=/opt/var/run/tailscaled.sock debug prefs 2>/dev/null | grep -q '192\.168\.1\.0/24' && ts_route=1
+    fi
+    printf '{"mihomo":%s,"vpn":%s,"video":%s,"social":%s,"zapret":%s,"itx":%s,"google_itx":%s,"tg":%s,"tg_notify":%s,"autosub":%s,"ads":%s,"autosub_h":"%s","nodes":%s,"last":"%s","uptime":%s,"memtotal":%s,"memavail":%s,"node":"%s","country":"%s","delay":"%s","mup":%s,"load":"%s","temp":%s,"cpu":%s,"mihomem":%s,"dl":%s,"ul":%s,"tailscale_enabled":%s,"tailscale_up":%s,"tailscale_route":%s,"tailscale_ip":"%s"}\n' \
       "$mihomo_up" "$vpn_on" "$video_on" "$social_on" "$zapret_up" "$itx_up" "$google_itx" "$tg" "$tg_notify" "$autosub" "$ads" "$(esc "$autosub_h")" "$nodes" "$(esc "$lu")" "$up" "$memtot" "$memav" \
-      "$(esc "$node")" "$(esc "$country")" "$(esc "$delay")" "$mup" "$(esc "$load")" "$temp" "$cpu_pct" "$mihomem" "$dl" "$ul"
+      "$(esc "$node")" "$(esc "$country")" "$(esc "$delay")" "$mup" "$(esc "$load")" "$temp" "$cpu_pct" "$mihomem" "$dl" "$ul" "$ts_enabled" "$ts_up" "$ts_route" "$(esc "$ts_ip")"
     ;;
 
   rules_get)
@@ -397,13 +405,25 @@ print(json.dumps(out, ensure_ascii=False))
     ;;
 
   google_itx_on)
-    printf 'payload:\n  - DOMAIN-SUFFIX,gemini.google.com\n  - DOMAIN-SUFFIX,bard.google.com\n  - DOMAIN-SUFFIX,generativelanguage.googleapis.com\n  - DOMAIN-SUFFIX,aistudio.google.com\n  - DOMAIN-SUFFIX,notebooklm.google.com\n  - DOMAIN-SUFFIX,deepmind.google\n  - DOMAIN-SUFFIX,deepmind.com\n' > /opt/etc/mihomo/rules-itx.yaml
-    /opt/bin/curl -s -o /dev/null --max-time 10 -X PUT -H "Authorization: Bearer $SECRET" \
+    # Только дополняем список. Перезапись огрызком выбрасывала geminiweb-pa и прочие
+    # служебные хосты — Google видел РФ-IP и ругался на страну.
+    F=/opt/etc/mihomo/rules-itx.yaml
+    [ -s "$F" ] || printf 'payload:\n' > "$F"
+    if [ -s "$F.off" ] && ! grep -q 'DOMAIN-SUFFIX' "$F" 2>/dev/null; then
+      cp -f "$F.off" "$F"
+    fi
+    for D in gemini.google.com bard.google.com generativelanguage.googleapis.com \
+             aistudio.google.com notebooklm.google.com deepmind.google deepmind.com; do
+      grep -q "DOMAIN-SUFFIX,$D\$" "$F" 2>/dev/null || printf '  - DOMAIN-SUFFIX,%s\n' "$D" >> "$F"
+    done
+    /opt/bin/curl -s -o /dev/null --max-time 10 -X PUT -H "Authorization: Bearer ***" \
       "$API/providers/rules/itx-rules" 2>/dev/null
     printf 'Content-Type: application/json\n\n{"ok":true,"google_itx":1}\n'
     ;;
 
   google_itx_off)
+    # Сохраняем рабочий список, чтобы включение вернуло его, а не собирало заново.
+    [ -s /opt/etc/mihomo/rules-itx.yaml ] && cp -f /opt/etc/mihomo/rules-itx.yaml /opt/etc/mihomo/rules-itx.yaml.off
     printf 'payload: []\n' > /opt/etc/mihomo/rules-itx.yaml
     /opt/bin/curl -s -o /dev/null --max-time 10 -X PUT -H "Authorization: Bearer $SECRET" \
       "$API/providers/rules/itx-rules" 2>/dev/null
@@ -616,6 +636,71 @@ print(json.dumps({'ok':True,'total':len(rows),'available':len(ok),
     fi
     ;;
 
+  claude_country_status)
+    printf 'Content-Type: application/json\n\n'
+    P=$(/opt/bin/curl -s --max-time 5 -H "$AUTH" "$API/proxies/CLAUDE" 2>/dev/null)
+    printf '%s' "$P" | /opt/bin/python3 -c '
+import json, re, sys
+try:
+    d=json.load(sys.stdin)
+    info=json.load(open("/opt/etc/mihomo/claude-countries.json", encoding="utf-8"))
+    rows=[]
+    for group in d.get("all", []):
+        m=re.fullmatch(r"CLAUDE-([A-Z]{2})", group)
+        if m:
+            code=m.group(1); x=info.get(code, {})
+            rows.append({"code":code,"name":x.get("name",code),"nodes":x.get("nodes",0)})
+    m=re.fullmatch(r"CLAUDE-([A-Z]{2})", d.get("now", ""))
+    print(json.dumps({"ok":bool(rows),"countries":rows,"selected":m.group(1) if m else ""}, ensure_ascii=False))
+except Exception:
+    print(json.dumps({"ok":False,"error":"группы Claude ещё не созданы обновлением подписки"}, ensure_ascii=False))
+'
+    ;;
+
+  claude_country_set)
+    country=$(printf '%s' "$q" | sed -n 's/.*[&?]country=\([A-Z][A-Z]\).*/\1/p')
+    printf 'Content-Type: application/json\n\n'
+    if [ "$REQUEST_METHOD" != "POST" ]; then
+      printf '{"ok":false,"error":"требуется POST"}\n'
+      exit 0
+    fi
+    case "$country" in [A-Z][A-Z]) ;; *) printf '{"ok":false,"error":"неверный код страны"}\n'; exit 0 ;; esac
+    P=$(/opt/bin/curl -s --max-time 5 -H "$AUTH" "$API/proxies/CLAUDE" 2>/dev/null)
+    printf '%s' "$P" | grep -q "\"CLAUDE-$country\"" || {
+      printf '{"ok":false,"error":"для этой страны сейчас нет узлов в подписках"}\n'; exit 0;
+    }
+    N=$(/opt/bin/python3 -c "import json; print(int(json.load(open('/opt/etc/mihomo/claude-countries.json')).get('$country',{}).get('nodes',0)))" 2>/dev/null)
+    case "$N" in ''|*[!0-9]*|0) printf '{"ok":false,"error":"нет узлов с подтверждённой страной выхода для этого выбора"}\n'; exit 0 ;; esac
+    PREF=/opt/etc/mihomo/claude-country
+    mkdir -p /opt/var/backups
+    PREF_BAK="/opt/var/backups/claude-country.pre-change.$(date +%Y%m%d-%H%M%S)"
+    [ ! -f "$PREF" ] || cp -p "$PREF" "$PREF_BAK"
+    CFG=/opt/etc/mihomo/config.yaml
+    CFG_BAK="/opt/var/backups/claude-config.pre-change.$(date +%Y%m%d-%H%M%S).yaml"
+    [ ! -f "$CFG" ] || cp -p "$CFG" "$CFG_BAK"
+    TMP="$PREF.tmp.$$"
+    printf '%s\n' "$country" > "$TMP" && mv "$TMP" "$PREF" || {
+      rm -f "$TMP"; printf '{"ok":false,"error":"не удалось сохранить выбор страны"}\n'; exit 0;
+    }
+    /opt/bin/python3 /opt/etc/mihomo/update.py >/dev/null 2>&1
+    BUILD_RC=$?
+    CODE=000
+    if [ "$BUILD_RC" -eq 0 ]; then
+      CODE=$(/opt/bin/curl -s -o /dev/null --max-time 15 -w '%{http_code}' -X PUT \
+        -H "$AUTH" -H 'Content-Type: application/json' \
+        -d '{"path":"/opt/etc/mihomo/config.yaml"}' "$API/configs?force=false" 2>/dev/null)
+    fi
+    case "$CODE" in 2*) printf '{"ok":true,"country":"%s"}\n' "$country" ;; *)
+      if [ -f "$PREF_BAK" ]; then cp -p "$PREF_BAK" "$PREF"; else rm -f "$PREF"; fi
+      if [ -f "$CFG_BAK" ]; then cp -p "$CFG_BAK" "$CFG"; fi
+      if [ -f "$CFG_BAK" ]; then
+        /opt/bin/curl -s -o /dev/null --max-time 10 -X PUT -H "$AUTH" -H 'Content-Type: application/json' \
+          -d '{"path":"/opt/etc/mihomo/config.yaml"}' "$API/configs?force=false" 2>/dev/null
+      fi
+      printf '{"ok":false,"error":"не удалось сохранить страну или перечитать конфиг mihomo"}\n' ;;
+    esac
+    ;;
+
   add_rule)
     host=$(printf '%s' "$q" | sed -n 's/.*host=\([^&]*\).*/\1/p' | sed 's/%2E/./g;s/%2F/\//g')
     pol=$(printf '%s' "$q" | sed -n 's/.*policy=\([a-z]*\).*/\1/p')
@@ -760,6 +845,44 @@ print(json.dumps({'rows': rows}, ensure_ascii=False))
     cat /opt/etc/mihomo/speedtest.json 2>/dev/null || printf '{"ok":false}\n'
     ;;
   restart) ( /opt/etc/init.d/S99mihomo restart >/dev/null 2>&1 & ); printf 'Content-Type: application/json\n\n{"ok":true}\n' ;;
+  tailscale_toggle)
+    on=$(printf '%s' "$q" | sed -n 's/.*on=\([01]\).*/\1/p')
+    TSCLI=/opt/tailscale/tailscale_1.104.7_arm64/tailscale
+    SOCK=/opt/var/run/tailscaled.sock
+    DISABLED=/opt/etc/mihomo/tailscale.disabled
+    TRANSITION=/opt/var/run/tailscale.transition
+    printf 'Content-Type: application/json\n\n'
+    if [ "$REQUEST_METHOD" != "POST" ]; then
+      printf '{"ok":false,"error":"требуется POST"}\n'
+    elif [ ! -x "$TSCLI" ]; then
+      printf '{"ok":false,"error":"не найден tailscale CLI"}\n'
+    elif [ "$on" = "0" ]; then
+      : > "$TRANSITION"
+      trap 'rm -f "$TRANSITION"' 0
+      : > "$DISABLED"
+      if [ -S "$SOCK" ]; then "$TSCLI" --socket="$SOCK" down >/dev/null 2>&1; fi
+      printf '{"ok":true,"enabled":false}\n'
+    elif [ "$on" = "1" ]; then
+      : > "$TRANSITION"
+      trap 'rm -f "$TRANSITION"' 0
+      WAS_DISABLED=0; [ -f "$DISABLED" ] && WAS_DISABLED=1
+      rm -f "$DISABLED"
+      /opt/etc/init.d/S52tailscale start >/dev/null 2>&1
+      n=0; while [ ! -S "$SOCK" ] && [ "$n" -lt 15 ]; do sleep 1; n=$((n+1)); done
+      if [ ! -S "$SOCK" ]; then
+        [ "$WAS_DISABLED" = "1" ] && : > "$DISABLED"
+        printf '{"ok":false,"error":"tailscaled не запустился"}\n'; exit 0
+      fi
+      OUT=$("$TSCLI" --socket="$SOCK" up --advertise-routes=192.168.1.0/24 --accept-dns=false 2>&1)
+      RC=$?
+      if [ "$RC" -eq 0 ]; then printf '{"ok":true,"enabled":true}\n'; else
+        [ "$WAS_DISABLED" = "1" ] && : > "$DISABLED"
+        printf '{"ok":false,"error":"%s"}\n' "$(esc "$OUT")"
+      fi
+    else
+      printf '{"ok":false,"error":"неверное значение переключателя"}\n'
+    fi
+    ;;
   update)  ( /opt/etc/mihomo/update.sh >/dev/null 2>&1 & );            printf 'Content-Type: application/json\n\n{"ok":true}\n' ;;
   backup)  /opt/etc/mihomo/backup.sh >/dev/null 2>&1;                  printf 'Content-Type: application/json\n\n{"ok":true}\n' ;;
 
