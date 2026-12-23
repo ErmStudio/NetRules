@@ -44,7 +44,7 @@ esac
   | /opt/bin/python3 -c "
 import sys, json
 d = json.load(sys.stdin).get('proxies', {})
-skip = ('Selector','URLTest','Direct','Reject','RejectDrop','Pass','Compatible')
+skip = ('Selector','URLTest','Direct','Reject','RejectDrop','Pass','PassRule','Fallback','Compatible')
 for k, v in d.items():
     if v.get('type') not in skip:
         print(k)

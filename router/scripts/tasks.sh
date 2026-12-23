@@ -15,6 +15,20 @@ if [ -f $PIDF ] && kill -0 "$(cat $PIDF 2>/dev/null)" 2>/dev/null; then
 fi
 echo $$ > $PIDF
 
+# Ротация журналов, которые пишутся в файл без ограничения размера (tailscaled.log
+# дорастал до 459 МБ на флешке). Пишем обратно в тот же inode через cat: mv сломал бы
+# запись процессу, который держит файл открытым.
+rotate_log() {
+  f=$1; lim=$2
+  [ -f "$f" ] || return 0
+  sz=$(wc -c < "$f" 2>/dev/null || echo 0)
+  case "$sz" in ''|*[!0-9]*) return 0 ;; esac
+  [ "$sz" -le "$lim" ] && return 0
+  tail -n 500 "$f" > /tmp/logrot.$$ 2>/dev/null
+  [ -s /tmp/logrot.$$ ] && cat /tmp/logrot.$$ > "$f"
+  rm -f /tmp/logrot.$$
+}
+
 while true; do
   H=$(date +%H)
   HN=$(echo $H | sed "s/^0//")
@@ -114,6 +128,13 @@ while true; do
       fi
     fi
   fi
+
+  # гигиена журналов (раз в 5 минут, дёшево: только wc -c)
+  rotate_log /opt/var/log/tailscaled.log 3145728
+  rotate_log /opt/var/log/mihomo.log 3145728
+  rotate_log /opt/var/log/itx.log 3145728
+  rotate_log /opt/var/log/nfqws2.log 3145728
+  rotate_log /opt/var/log/mihomo-netfilter.log 2097152
 
   if [ "$(wc -l < $LOG 2>/dev/null || echo 0)" -gt 200 ]; then tail -n 50 $LOG > $LOG.tmp && mv $LOG.tmp $LOG; fi
   sleep 300

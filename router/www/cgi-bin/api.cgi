@@ -416,7 +416,7 @@ print(json.dumps(out, ensure_ascii=False))
              aistudio.google.com notebooklm.google.com deepmind.google deepmind.com; do
       grep -q "DOMAIN-SUFFIX,$D\$" "$F" 2>/dev/null || printf '  - DOMAIN-SUFFIX,%s\n' "$D" >> "$F"
     done
-    /opt/bin/curl -s -o /dev/null --max-time 10 -X PUT -H "Authorization: Bearer ***" \
+    /opt/bin/curl -s -o /dev/null --max-time 10 -X PUT -H "Authorization: Bearer $SECRET" \
       "$API/providers/rules/itx-rules" 2>/dev/null
     printf 'Content-Type: application/json\n\n{"ok":true,"google_itx":1}\n'
     ;;
@@ -588,6 +588,50 @@ print(json.dumps({'ok':True,'total':len(rows),'available':len(ok),
                   'pinned':ok[0]['name'] if ok else '',
                   'nodes':rows}, ensure_ascii=False))
 "
+    ;;
+
+  gemini_state)
+    printf 'Content-Type: application/json\n\n'
+    /opt/bin/python3 -c '
+import json, subprocess, sys, time
+auth, api = sys.argv[1], sys.argv[2]
+out = {"ok": True, "state": {}, "itx_now": "", "itx_alive": False, "gemini_now": "", "frozen": 0}
+try:
+    p = open("/opt/etc/itx/gemini_state.txt").read().strip().split("|")
+    if len(p) == 3:
+        out["state"] = {"time": p[0], "node": p[1], "result": p[2]}
+except Exception:
+    pass
+try:
+    now = int(time.time()); n = 0
+    for l in open("/opt/etc/itx/gemini_frozen.txt"):
+        q = l.strip().split("|")
+        if len(q) == 2 and q[1].isdigit() and int(q[1]) > now:
+            n += 1
+    out["frozen"] = n
+except Exception:
+    pass
+try:
+    r = subprocess.run(["/opt/bin/curl", "-s", "--max-time", "5", "-H", auth, api + "/proxies"],
+                       capture_output=True, text=True).stdout
+    d = json.loads(r).get("proxies", {})
+    out["itx_now"] = (d.get("ITX") or {}).get("now") or ""
+    out["itx_alive"] = bool((d.get("ITX") or {}).get("alive"))
+    out["gemini_now"] = (d.get("GEMINI") or {}).get("now") or ""
+except Exception:
+    pass
+print(json.dumps(out, ensure_ascii=False))
+' "$AUTH" "$API"
+    ;;
+
+  gemini_run)
+    printf 'Content-Type: application/json\n\n'
+    if [ "$REQUEST_METHOD" != "POST" ]; then
+      printf '{"ok":false,"error":"требуется POST"}\n'
+      exit 0
+    fi
+    ( /bin/sh /opt/etc/itx/gemini_watch.sh >/dev/null 2>&1 & )
+    printf '{"ok":true}\n'
     ;;
 
   config)

@@ -483,6 +483,13 @@ button.primary:hover{box-shadow:0 12px 30px rgba(79,140,255,.5)}
       </div>
 
       <div class="card">
+        <div class="k" style="margin-bottom:8px">Gemini · состояние</div>
+        <div class="srow"><span class="nm" id="gem-last">загрузка…</span>
+          <button style="padding:5px 10px;font-size:11.5px" onclick="runGemini()">Проверить сейчас</button></div>
+        <div class="h" id="gem-state" style="margin-top:6px;white-space:normal"></div>
+      </div>
+
+      <div class="card">
         <div class="k" style="margin-bottom:8px">Маршруты Gemini</div>
         <div class="srow"><span class="nm" id="gmr-state">проверить, куда уходят служебные хосты Google</span>
           <button style="padding:5px 10px;font-size:11.5px" onclick="checkGeminiRoutes()">Проверить</button></div>
@@ -1106,7 +1113,27 @@ function doUpdate(){
     else { $('#upd-state').textContent='ошибка: '+((d&&d.error)||'не удалось'); $('#btn-update').disabled=false; }
   }).catch(function(){ $('#upd-state').textContent='ошибка обновления'; $('#btn-update').disabled=false; });
 }
-function loadService(){ loadBackups(); loadTrafficDaily(); loadTgState(); checkVersion(false); }
+function loadService(){ loadBackups(); loadTrafficDaily(); loadTgState(); loadGeminiState(); checkVersion(false); }
+function loadGeminiState(){
+  api('action=gemini_state').then(function(d){
+    if(!d||!d.ok) return;
+    var s=d.state||{};
+    var names={available:'доступен',blocked:'заблокирован (403/429)',partial:'страна не поддерживается',unknown:'нет ответа'};
+    var r=names[s.result]||s.result||'—';
+    $('#gem-last').textContent=(s.time?'Проверка '+s.time+' · ':'Проверок ещё не было · ')+(s.node||'—')+' → '+r;
+    var extra='GEMINI идёт через: '+(d.gemini_now||'—');
+    if(d.itx_now) extra+=' · узел ITX: '+d.itx_now+(d.itx_alive?' (отвечает)':' (не отвечает)');
+    extra+=' · заморожено узлов: '+(d.frozen||0);
+    $('#gem-state').textContent=extra;
+  }).catch(function(){});
+}
+function runGemini(){
+  $('#gem-last').textContent='проверяю…';
+  fetch('/cgi-bin/api.cgi?action=gemini_run',{method:'POST'}).then(function(r){return r.json();}).then(function(d){
+    if(d&&d.ok) setTimeout(function(){ loadGeminiState(); toast('Проверка Gemini завершена'); }, 12000);
+    else toast('Не удалось запустить проверку');
+  }).catch(function(){ toast('Не удалось запустить проверку'); });
+}
 function loadHistory(){
   api('action=history').then(function(d){
     var c=$('#delaychart'); if(!c||!c.getContext) return;

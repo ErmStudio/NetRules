@@ -248,9 +248,11 @@ Watchdog раз в 5 минут проверяет выбранный узел `
 `add_rule`, `bulk_proxy`, `probe`, `myip`, `rename_device`, `backups`, `restore`, `history`,
 `traffic_daily`, `notify_test`, `logs&f=`, `set_interval`, `set_autosub`, `fullcheck`,
 `itx_list`, `itx_pick`, `itx_block`, `itx_on/_off`, `google_itx_on/_off`, `tg_notify_on/_off`,
-`autosub_on/_off`, `ads_on/_off`, `gemini_check`, `route_check` (+`&host=`).
+`autosub_on/_off`, `ads_on/_off`, `gemini_check`, `gemini_state`, `gemini_run`, `route_check` (+`&host=`).
 
 `route_check` — мини-матчер правил (`route_check.py`): читает `rules:` из `config.yaml` и локальные `rules-*.yaml`, отдаёт для каждого хоста `policy`/`rule`/`ok`. Сети не касается, поэтому работает даже когда прокси лежит. В панели — карточка **«Маршруты Gemini»** (раздел «Сервис»).
+
+`gemini_state` — последняя проверка Gemini (`/opt/etc/itx/gemini_state.txt`), текущий узел `ITX` и куда реально идёт `GEMINI`, число замороженных узлов. `gemini_run` (POST) — запустить `gemini_watch.sh` в фоне. В панели — карточка **«Gemini · состояние»** (раздел «Сервис»).
 
 `config` отдаёт: `router`, `zapret`, `mihomo`, `version`, `subtitle`, `contact`, `interval`, `tg`, `itx_available`.
 
@@ -266,6 +268,7 @@ Watchdog раз в 5 минут проверяет выбранный узел `
 | 04:30 | обновление ITX (если ещё не обновилось) |
 | :20 каждый час | `gemini_watch.sh` |
 | 05:10 | бэкап + проверка `restore-kit` |
+| каждые 5 мин | ротация журналов: tailscaled/mihomo/itx/nfqws2 > 3 МБ, netfilter > 2 МБ (tail -n 500 на месте) |
 
 ---
 

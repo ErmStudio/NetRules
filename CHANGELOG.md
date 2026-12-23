@@ -1,5 +1,13 @@
 # История изменений
 
+## 2.4.1 — 2026-12-23 — гигиена журналов, карточка Gemini, мелкие баги
+
+- `google_itx_on` в `api.cgi` делал hot-reload с заголовком `Bearer ***` (401): тумблер «Google через ITX» не применял правила сразу. Исправлено на `$SECRET`.
+- **Ротация журналов** в `tasks.sh` раз в 5 минут: `tailscaled.log` дорос до 459 МБ, `mihomo.log` 40 МБ, `itx.log`/`nfqws2.log`/`mihomo-netfilter.log` по 10–15 МБ. Обрезка до последних 500 строк с сохранением inode (пишущие процессы не теряют файл). Лимиты: 3 МБ (netfilter 2 МБ).
+- Ротация `/storage/netrules-backup` — держим 10 последних копий.
+- `checkall.sh` больше не считает группы (`PassRule`, `Fallback`) узлами — `PASS-RULE` пропал из `deadlist` и не портил статистику «живых из N».
+- В панели («Сервис») — карточка **«Gemini · состояние»**: последняя проверка, узел, куда реально идёт `GEMINI`, отвечает ли `ITX`, число замороженных узлов, кнопка «Проверить сейчас» (`api.cgi`: `gemini_state`, `gemini_run`).
+
 ## 2.4.0 — 2026-12-23 — удалён Claude, починен контроль Gemini и тишина в Telegram
 
 - **Claude Code функционал удалён**: группа `CLAUDE`, `rules-claude.yaml`, `claude_geo_check.py`, `/opt/etc/mihomo/claude-country*`, `claude_countries.json`, API `claude_country_status/_set` и карточка в панели. `api.cgi`, `template.yaml`, `update.py`, `backup*.sh`, `route_check.py`, `netrules_update.sh` и документация очищены; при обновлении старые файлы удаляются с роутера.

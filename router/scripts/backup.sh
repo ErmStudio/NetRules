@@ -88,6 +88,8 @@ fi
 
 # ротация ежедневных бэкапов: 7 копий
 ls -1dt /storage/mihomo-backup/*/ 2>/dev/null | tail -n +8 | while read d; do rm -rf "$d"; done
+# бэкапы перед обновлениями NetRules: 10 копий
+ls -1dt /storage/netrules-backup/*/ 2>/dev/null | tail -n +11 | while read d; do rm -rf "$d"; done
 if [ "$(wc -l < $LOG 2>/dev/null || echo 0)" -gt 100 ]; then tail -n 30 $LOG > $LOG.tmp && mv $LOG.tmp $LOG; fi
 
 # отдельный скрипт синхронизации kit — живёт независимо от обновлений NetRules
