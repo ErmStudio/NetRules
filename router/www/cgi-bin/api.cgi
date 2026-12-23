@@ -717,7 +717,7 @@ print(json.dumps(out, ensure_ascii=False))
   backups)
     printf 'Content-Type: application/json\n\n{"items":['
     first=1
-    for d in /opt/var/backups/mihomo-backup/*/; do
+    for d in /storage/mihomo-backup/*/; do
       [ -d "$d" ] || continue
       n=$(basename "$d")
       sz=$(du -sk "$d" 2>/dev/null | awk '{print $1}')
@@ -731,7 +731,7 @@ print(json.dumps(out, ensure_ascii=False))
 
   restore)
     d=$(printf '%s' "$q" | sed -n 's/.*dir=\([0-9]*\).*/\1/p')
-    B="/opt/var/backups/mihomo-backup/$d"
+    B="/storage/mihomo-backup/$d"
     if [ -n "$d" ] && [ -d "$B" ]; then
       cp -f "$B"/* /opt/etc/mihomo/ 2>/dev/null
       chmod +x /opt/etc/mihomo/*.sh 2>/dev/null

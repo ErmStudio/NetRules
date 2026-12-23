@@ -4,7 +4,7 @@
 PATH=/opt/bin:/opt/sbin:/bin:/sbin:/usr/bin:/usr/sbin
 SRC=/opt/etc/mihomo
 KIT=/opt/etc/restore-kit
-DST=/opt/var/backups/mihomo-backup/$(date +%Y%m%d)
+DST=/storage/mihomo-backup/$(date +%Y%m%d)
 LOG=/opt/var/log/restore-kit.log
 STATUS=$SRC/restore-kit-status.txt
 LOCK=/tmp/restore-kit.lock
@@ -42,9 +42,10 @@ if [ -d "$KIT" ]; then
   for f in "$SRC"/*.sh "$SRC"/*.py "$SRC"/*.yaml \
            "$SRC/ui.conf" "$SRC/sub.url" "$SRC/config.yaml" \
            "$SRC/VERSION" "$SRC/countries.txt" "$SRC/device-names.txt" \
-           "$SRC/authorized_keys"; do
+           "$SRC/authorized_keys" "$SRC/omv-backup-key"; do
     [ -f "$f" ] && cp -f "$f" "$KIT/mihomo/" 2>/dev/null
   done
+  chmod 600 "$KIT/mihomo/omv-backup-key" 2>/dev/null
   [ -d "$SRC/www" ] && cp -a "$SRC/www/." "$KIT/mihomo/www/" 2>/dev/null
   [ -f /opt/etc/nfqws2/nfqws2.conf ] && cp -f /opt/etc/nfqws2/nfqws2.conf "$KIT/nfqws2/" 2>/dev/null
   [ -d /opt/etc/nfqws2/lists ] && cp -f /opt/etc/nfqws2/lists/* "$KIT/nfqws2/lists/" 2>/dev/null

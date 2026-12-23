@@ -60,7 +60,8 @@
   ensure_pin.sh           возврат на AUTO, если закреплённый узел мёртв после перезагрузки конфига
   route_check.py          мини-матчер правил: куда уйдёт запрос (без сети)
   tasks.sh                планировщик (заменяет cron)
-  backup.sh               ежедневный бэкап на USB-диск: /opt/var/backups/mihomo-backup/<дата>/
+  backup.sh               ежедневный бэкап на флешку /storage/mihomo-backup/<дата>/ + отправка на OMV
+  omv_backup.sh           архив /storage (флешка) → OMV (NAS) по ssh: пользователь netbak
   backup-kit.sh           копия «restore-kit» на внутреннюю флешку /storage
   notify.sh               уведомления в Telegram
   quic_block.sh           блокировка QUIC к Google и Cloudflare (HTTP/3 не обходит правила)
@@ -92,8 +93,9 @@
   mihomo.log, mihomo-speedtest.log, mihomo-watchdog.log,
   mihomo-update.log, mihomo-tasks.log, mihomo-backup.log, itx.log
 
-/opt/var/backups/mihomo-backup/<YYYYMMDD>/   ежедневные бэкапы (7 копий)
+/storage/mihomo-backup/<YYYYMMDD>/   ежедневные бэкапы (7 копий, флешка роутера)
 /storage/restore-kit/                аварийный комплект для восстановления
+OMV:/srv/.../netrules-backup/        архивы + latest/ (NAS, история 30 штук)
 ```
 
 ### В репозитории
@@ -300,7 +302,7 @@ Watchdog раз в 5 минут проверяет выбранный узел `
 
 ## 12. Восстановление
 
-См. `docs/RECOVERY.md`. Кратко: код из GitHub (`install.sh` или `--itx`), настройки из `/opt/var/backups/mihomo-backup/<дата>/`, проверка `status`/`config`.
+См. `docs/RECOVERY.md`. Кратко: код из GitHub (`install.sh` или `--itx`), настройки из `/storage/mihomo-backup/<дата>/`, проверка `status`/`config`.
 
 ---
 

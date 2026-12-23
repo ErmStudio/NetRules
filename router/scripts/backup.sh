@@ -1,16 +1,19 @@
 #!/bin/sh
 PATH=/opt/bin:/opt/sbin:/bin:/sbin:/usr/bin:/usr/sbin
 SRC=/opt/etc/mihomo
-DST=/opt/var/backups/mihomo-backup/$(date +%Y%m%d)
+# флешка роутера /storage переживает смерть USB-диска — ежедневный бэкап кладём туда,
+# а ночью он дополнительно уезжает на OMV (NAS) через omv_backup.sh
+DST=/storage/mihomo-backup/$(date +%Y%m%d)
 LOG=/opt/var/log/mihomo-backup.log
 KIT=/opt/etc/restore-kit
 STATUS=$SRC/restore-kit-status.txt
 mkdir -p "$DST" || exit 1
 
 # конфиги
-for f in traffic.csv nodes_health.json config.yaml template.yaml rules-proxy.yaml rules-itx.yaml rules-ads.yaml sub.url ui.conf ui.conf.example VERSION countries.txt device-names.txt; do
+for f in traffic.csv nodes_health.json config.yaml template.yaml rules-proxy.yaml rules-itx.yaml rules-ads.yaml sub.url ui.conf ui.conf.example VERSION countries.txt device-names.txt omv-backup-key; do
   [ -f "$SRC/$f" ] && cp -f "$SRC/$f" "$DST/" 2>/dev/null
 done
+[ -f "$SRC/omv-backup-key" ] && chmod 600 "$DST/omv-backup-key" 2>/dev/null
 [ -f /opt/etc/nfqws2/nfqws2.conf ] && cp -f /opt/etc/nfqws2/nfqws2.conf "$DST/" 2>/dev/null
 [ -f /opt/etc/dropbear/authorized_keys ] && cp -f /opt/etc/dropbear/authorized_keys "$DST/" 2>/dev/null
 
@@ -87,11 +90,14 @@ if [ "$KITOK" = "0" ]; then
   /bin/sh /opt/etc/mihomo/notify.sh "NetRules: restore-kit неполный —$MISSING" >/dev/null 2>&1 &
 fi
 
-# ротация ежедневных бэкапов: 7 копий (USB-диск)
-ls -1dt /opt/var/backups/mihomo-backup/*/ 2>/dev/null | tail -n +8 | while read d; do rm -rf "$d"; done
+# ротация ежедневных бэкапов: 7 копий
+ls -1dt /storage/mihomo-backup/*/ 2>/dev/null | tail -n +8 | while read d; do rm -rf "$d"; done
 # бэкапы перед обновлениями NetRules: 10 копий
-ls -1dt /opt/var/backups/netrules-backup/*/ 2>/dev/null | tail -n +11 | while read d; do rm -rf "$d"; done
+ls -1dt /storage/netrules-backup/*/ 2>/dev/null | tail -n +11 | while read d; do rm -rf "$d"; done
 if [ "$(wc -l < $LOG 2>/dev/null || echo 0)" -gt 100 ]; then tail -n 30 $LOG > $LOG.tmp && mv $LOG.tmp $LOG; fi
 
 # отдельный скрипт синхронизации kit — живёт независимо от обновлений NetRules
 [ -f /opt/etc/mihomo/backup-kit.sh ] && /bin/sh /opt/etc/mihomo/backup-kit.sh
+
+# дублируем всё (бэкап + restore-kit) на OMV (NAS)
+[ -x /opt/etc/mihomo/omv_backup.sh ] && ( /opt/etc/mihomo/omv_backup.sh >/dev/null 2>&1 & )

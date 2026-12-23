@@ -41,8 +41,8 @@ tar xzf $TMP/src.tgz -C $TMP 2>/dev/null || fail "не распаковался 
 DIR=$(ls -d $TMP/NetRules-* 2>/dev/null | head -1)
 [ -n "$DIR" ] && [ -d "$DIR/router/www" ] || fail "неожиданная структура архива"
 
-# бэкап текущего состояния (USB-диск, переживает обновления прошивки)
-BK=/opt/var/backups/netrules-backup/$(date +%Y%m%d-%H%M%S)
+# бэкап текущего состояния (флешка роутера /storage — переживает смерть USB)
+BK=/storage/netrules-backup/$(date +%Y%m%d-%H%M%S)
 mkdir -p "$BK" 2>/dev/null
 cp -a $BASE/www "$BK/" 2>/dev/null
 cp -a $BASE/*.sh "$BK/" 2>/dev/null
@@ -89,6 +89,8 @@ say "обновлено до $REMOTE, бэкап: $BK"
   done
   /opt/etc/init.d/S97mihomo-autoupdate start >/dev/null 2>&1
   /opt/etc/init.d/S96mihomo-watchdog start >/dev/null 2>&1
+  # свежий бэкап уезжает и на OMV (NAS)
+  [ -x /opt/etc/mihomo/omv_backup.sh ] && /opt/etc/mihomo/omv_backup.sh >/dev/null 2>&1 &
 ) >/dev/null 2>&1 &
 
 exit 0
