@@ -1,0 +1,23 @@
+#!/bin/sh
+# Ограниченный приём бэкапов NetRules с роутера (forced command для netbak).
+# Вызов: netbak-receive <имя>; stdin — tar.gz.
+D=/srv/dev-disk-by-uuid-60787e4b-e712-4b78-933f-7527b282757d/netrules-backup
+name="${SSH_ORIGINAL_COMMAND:-backup}"
+case "$name" in ""|*[!A-Za-z0-9._-]*) echo "bad name"; exit 1;; esac
+tmp="$D/.incoming-$$.tgz"
+cat > "$tmp"
+if ! tar tzf "$tmp" >/dev/null 2>&1; then rm -f "$tmp"; echo "bad archive"; exit 1; fi
+work=$(mktemp -d "$D/.extract-XXXXXX") || { rm -f "$tmp"; echo "mktemp failed"; exit 1; }
+tar xzf "$tmp" -C "$work" 2>/dev/null
+# смену latest делаем атомарно и только если извлеклись все ключевые каталоги
+if [ -d "$work/mihomo-backup" ] && [ -d "$work/restore-kit" ]; then
+  mv "$tmp" "$D/$name-$(date +%Y%m%d-%H%M%S).tgz"
+  rm -rf "$D/latest.old" 2>/dev/null
+  mv "$D/latest" "$D/latest.old" 2>/dev/null
+  mv "$work" "$D/latest"
+  rm -rf "$D/latest.old"
+  ls -1t "$D"/"$name"-*.tgz 2>/dev/null | tail -n +31 | xargs -r rm -f
+  echo "ok"
+else
+  rm -rf "$work" "$tmp"; echo "extract failed"; exit 1
+fi
