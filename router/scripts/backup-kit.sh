@@ -21,7 +21,7 @@ trap 'rm -f "$LOCK"' EXIT
 
 # дополнительные файлы в сегодняшний бэкап (если backup.sh уже создал каталог)
 if [ -d "$DST" ]; then
-  for f in ui.conf VERSION countries.txt device-names.txt claude-country claude-countries.json claude-geo.json rules-claude.yaml template.yaml; do
+  for f in ui.conf VERSION countries.txt device-names.txt; do
     [ -f "$SRC/$f" ] && cp -f "$SRC/$f" "$DST/" 2>/dev/null
   done
   if [ -d /opt/etc/nfqws2/lists ]; then
@@ -42,7 +42,7 @@ if [ -d "$KIT" ]; then
   for f in "$SRC"/*.sh "$SRC"/*.py "$SRC"/*.yaml \
            "$SRC/ui.conf" "$SRC/sub.url" "$SRC/config.yaml" \
            "$SRC/VERSION" "$SRC/countries.txt" "$SRC/device-names.txt" \
-           "$SRC/authorized_keys" "$SRC/claude-countries.json" "$SRC/claude-geo.json"; do
+           "$SRC/authorized_keys"; do
     [ -f "$f" ] && cp -f "$f" "$KIT/mihomo/" 2>/dev/null
   done
   [ -d "$SRC/www" ] && cp -a "$SRC/www/." "$KIT/mihomo/www/" 2>/dev/null

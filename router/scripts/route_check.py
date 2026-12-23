@@ -33,15 +33,11 @@ PROVIDERS = {
     "ads": "rules-ads.yaml",
     "itx-rules": "rules-itx.yaml",
     "proxy-sites": "rules-proxy.yaml",
-    "claude-sites": "rules-claude.yaml",
 }
 
 # Что проверяем по умолчанию и что считается правильным.
 # gemini — должен идти через прокси (GEMINI/PROXY); direct — обязан идти напрямую.
 CHECKS = [
-    ("api.anthropic.com", "claude"),
-    ("claude.ai", "claude"),
-    ("platform.claude.com", "claude"),
     ("gemini.google.com", "gemini"),
     ("geminiweb-pa.clients6.google.com", "gemini"),
     ("robinfrontend-pa.googleapis.com", "gemini"),
@@ -155,12 +151,7 @@ def main():
     out = []
     for host, expect in checks:
         policy, rule, group = resolve(host)
-        if expect == "gemini":
-            ok = policy != "DIRECT"
-        elif expect == "claude":
-            ok = policy == "CLAUDE"
-        else:
-            ok = policy == "DIRECT"
+        ok = (policy != "DIRECT") if expect == "gemini" else (policy == "DIRECT")
         out.append({"host": host, "policy": policy, "rule": rule,
                     "group": group, "expect": expect, "ok": bool(ok)})
     print(json.dumps({"ok": True, "hosts": out}, ensure_ascii=False))

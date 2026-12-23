@@ -129,7 +129,6 @@ README.md, CHANGELOG.md, VERSION, LICENSE, NOTICE, CONTRIBUTING.md
 | `PROXY` | select | рабочий выбор: `AUTO` + узлы chroma + узлы ITX (`use: [itx]`) |
 | `ITX` | select | только узлы второй подписки (SOCKS через Xray) |
 | `GEMINI` | **fallback** | `ITX` → `ITXFAST` → `PROXY`: сначала узел ITX, потом другие узлы ITX, в крайнем случае закреплённый PROXY |
-| `CLAUDE` | select | выбор country group; только узлы с подтверждённым Cloudflare `loc`, из основной подписки и ITX |
 | `ITXFAST` | url-test | замер задержек узлов ITX |
 | `TEST` | select | песочница для замера скорости (порт 7893) |
 
@@ -140,7 +139,6 @@ README.md, CHANGELOG.md, VERSION, LICENSE, NOTICE, CONTRIBUTING.md
                               dns.quad9.net, doh.opendns.com, 8.8.8.8/8.8.4.4/1.1.1.1/1.0.0.1
 rules-ads.yaml      → REJECT (реклама, трекеры)
 rules-itx.yaml      → GEMINI (вся сессия Gemini: веб, приложение, аккаунт, OneGoogle)
-rules-claude.yaml   → CLAUDE (Claude Code и Claude app domains, отдельный выбор страны)
 proxy-sites         → PROXY (OpenAI, photos.google, googlevideo, Telegram и др.)
 MATCH               → DIRECT
 ```
@@ -198,21 +196,32 @@ Google определяет регион **не по одной странице
 1. Все хосты из таблицы — в `rules-itx.yaml` (группа `GEMINI`). Остальной Google (поиск, YouTube, `mtalk`/`fcm` — push, `play`/`android` — Play) намеренно **не** трогаем: иначе падение узла = нет пушей и нет Play.
 2. QUIC к Google и Cloudflare перекрыт (`quic_block.sh`), иначе браузеры ходили UDP напрямую с RU-IP.
 3. Группа `GEMINI` = fallback `ITX → ITXFAST → PROXY`: падение узла ITX больше не уводит Gemini в случайную (потенциально российскую) страну.
-4. Watchdog раз в 30 минут проверяет **страну выхода туннеля** (запрос через `PROXY`, а не DIRECT); RU/BY/KZ → переключение на AUTO.
+- **Страна выхода туннеля** проверяется раз в 30 минут через `PROXY` (`ifconfig.co/json`, поле
+  `country_iso`), а не DIRECT. `ipinfo.io` на общих IP отдаёт 429 `Rate limit hit` — на нём
+  проверка страны молча ломалась (в лог писалось `{"status":429,...}`). RU/BY/KZ → переключение на AUTO.
 5. Российские узлы из подписки отбрасываются в `update.py` — автоматика не может тихо подменить страну.
 6. **Терпение.** После смены маршрута Google пересчитывает регион не мгновенно: в проверенном случае приложение заработало через пару часов, голос — ещё через два. Не спешить менять правила каждые 10 минут.
 
 ### Как проверяется доступность
-`gemini_check.sh <socks_port>`: запрос `https://gemini.google.com/` и поиск служебного флага `45631641`:
-- `…":true` → **available**
-- `…":false` → **partial** (страница открылась, но регион не нравится; часто лечится входом в аккаунт)
+`gemini_check.sh <socks_port>`: запрос `https://gemini.google.com/` и страна выхода узла:
+- 200 и страна выхода не из списка неподдерживаемых → **available**
+- 200, но страна из RU/BY/KZ/CN/IR/KP/SY/CU/UA → **partial** (Google отдаёт 200 и в неподдерживаемой стране)
 - 403/429 → **blocked**
-- страница согласия/нет флага → **unknown**
+- нет ответа / неизвестная страна → **unknown**
 
-Метод найден в проекте [routeprofiles](https://github.com/throneproj/routeprofiles).
+Раньше доступность определялась по служебному флагу `45631641` в HTML стартовой страницы
+(метод из проекта [routeprofiles](https://github.com/throneproj/routeprofiles)). Google переверстал
+страницу: флага в ней больше нет, проверка всегда возвращала `unknown`, а gemini_watch каждый час
+слал «Gemini недоступен». Поэтому теперь — HTTP-код + страна выхода по Cloudflare trace.
 
 ### Мягкий контроль (`gemini_watch.sh`, раз в час в :20)
-Проверяется **только текущий узел**. Недоступен → «заморозка» на 6 часов → перебор до 5 узлов **от самого быстрого** (по данным последнего замера) → первый доступный закрепляется в `ITX_PIN` и в группе `ITX`, уведомление в Telegram.
+Проверяется узел, которым **реально** идёт группа `GEMINI` (цепочка `GEMINI → ITX/ITXFAST → узел`).
+Если он рабочий, но GEMINI идёт мимо него (через ITXFAST), узел закрепляется в `ITX`/`ITX_PIN`.
+Недоступен → «заморозка» на 6 часов → перебор до 5 узлов **от самого быстрого** (по данным ITXFAST) →
+первый доступный закрепляется в `ITX_PIN` и в группе `ITX`, уведомление в Telegram.
+Уведомление «Gemini недоступен, рабочий узел не найден» — не чаще раза в 6 часов.
+Watchdog раз в 5 минут проверяет выбранный узел `ITX`: если он не отвечает, переключает
+`ITX`/`ITX_PIN` на самый быстрый живой по данным `ITXFAST`.
 
 Массовую проверку всех узлов (кнопка «Gemini») использовать редко: 30 запросов с одного IP могут привлечь внимание Google.
 

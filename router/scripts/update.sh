@@ -18,13 +18,6 @@ echo "=== $(date '+%Y-%m-%d %H:%M:%S') update start ===" >> $LOG
 /opt/bin/wget -q -U "mihomo/1.19.33" -O "$BASE/sub.json" "$URL" || fail "не скачалась подписка"
 echo "downloaded $(wc -c < $BASE/sub.json) bytes" >> $LOG
 
-# Measure primary-node egress in an isolated temporary Mihomo. A failed scan
-# keeps the previous verified map and does not switch live traffic groups.
-GEO_OUT=$(/opt/bin/python3 "$BASE/claude_geo_check.py" 2>&1)
-GEO_RC=$?
-echo "$GEO_OUT" >> "$LOG"
-[ "$GEO_RC" -eq 0 ] || echo "Claude geo scan inconclusive; keeping previous verified map" >> "$LOG"
-
 OUT=$(/opt/bin/python3 "$BASE/update.py" 2>&1)
 echo "$OUT" >> $LOG
 NODES=$(printf "%s\n" "$OUT" | grep "^ok, nodes=" | tail -1)

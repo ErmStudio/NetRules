@@ -24,7 +24,6 @@ sniffer:
 
 proxies:
 #PROXIES#
-#CLAUDE_ITX_PROXIES#
 
 proxy-providers:
   itx:
@@ -51,11 +50,6 @@ proxy-groups:
     proxies:
       - "AUTO"
 #ALL_PROXY#
-  - name: "CLAUDE"
-    type: select
-    proxies:
-#CLAUDE_COUNTRIES#
-#CLAUDE_GROUPS#
   - name: "ITX"
     type: select
     use: ["itx"]
@@ -80,11 +74,6 @@ rule-providers:
     type: file
     behavior: classical
     path: ./rules-proxy.yaml
-    interval: 300
-  claude-sites:
-    type: file
-    behavior: classical
-    path: ./rules-claude.yaml
     interval: 300
   itx-rules:
     type: file
@@ -122,6 +111,5 @@ rules:
   - DOMAIN-SUFFIX,google-analytics.com,REJECT
   - RULE-SET,ads,REJECT
   - RULE-SET,itx-rules,GEMINI
-  - RULE-SET,claude-sites,CLAUDE
   - RULE-SET,proxy-sites,PROXY
   - MATCH,DIRECT

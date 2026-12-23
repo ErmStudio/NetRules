@@ -1,5 +1,15 @@
 # История изменений
 
+## 2.4.0 — 2026-12-23 — удалён Claude, починен контроль Gemini и тишина в Telegram
+
+- **Claude Code функционал удалён**: группа `CLAUDE`, `rules-claude.yaml`, `claude_geo_check.py`, `/opt/etc/mihomo/claude-country*`, `claude_countries.json`, API `claude_country_status/_set` и карточка в панели. `api.cgi`, `template.yaml`, `update.py`, `backup*.sh`, `route_check.py`, `netrules_update.sh` и документация очищены; при обновлении старые файлы удаляются с роутера.
+- **Проверка Gemini снова работает.** Флаг `45631641` исчез из HTML gemini.google.com — проверка всегда возвращала `unknown`, gemini_watch каждый час слал «Gemini недоступен, рабочий узел не найден». Теперь `gemini_check.sh`: HTTP 200 + страна выхода узла по Cloudflare trace (403/429 — blocked, RU/BY/KZ/CN/IR/KP/SY/CU/UA — partial).
+- **GEMINI больше не застревает на заблокированном узле.** `gemini_watch.sh` проверяет узел, которым реально идёт группа `GEMINI`, закрепляет его в `ITX`, перебирает кандидатов по данным ITXFAST; уведомление о полном отказе — не чаще раза в 6 часов.
+- **Watchdog ловит мёртвый выбранный узел ITX** (раз в 5 минут, по истории `ITXFAST`) и переключает `ITX`/`ITX_PIN` на самый быстрый живой.
+- **Страна выхода туннеля:** `ipinfo.io` на общих IP отдаёт 429 и проверка молча ломалась — теперь `ifconfig.co/json` (`country_iso`) через `PROXY`.
+- **Telegram без рутины:** успешное восстановление правил firewall и `tailscaled` пишется только в журнал; уведомление — если восстановить не удалось.
+- `netrules_update.sh` обновляет и скрипты `/opt/etc/itx` (`gemini_check.sh`, `gemini_watch.sh`, `update.sh`) и все `*.py`.
+
 ## 2.3.6 — 2026-12-09 — хост из 302, тихие пересборки netfilter, честное закрепление ITX
 
 - Скачивание релизов `git.gtahub.st` шло по 0.5 КБ/с: страница открывается, а файл отдаёт зеркало `lucia.best` через 302 и уходило в `DIRECT`. Проксируется хост из `location`.

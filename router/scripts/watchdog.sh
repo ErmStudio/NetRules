@@ -146,10 +146,11 @@ while true; do
         say "правила NetRules в nat/mangle восстановлены"
         # Keenetic сносит mangle-цепочку на каждом продлении DHCP по внешнему интерфейсу
         # (раз в 30 минут), при этом REDIRECT в nat остаётся и прокси работает. О таких
-        # пропажах только пишем в журнал; в Telegram — лишь если ломался REDIRECT.
-        [ "$REDIR_STATE" = "missing" ] && notify_once "NetRules: правила firewall восстановлены (см. журнал)"
+        # пропажах только пишем в журнал. Успешное восстановление в Telegram тоже не
+        # шлём: это рутина (несколько раз в сутки), уведомление — только о сбое.
       else
         say "не удалось восстановить все правила NetRules"
+        notify_once "NetRules: не удалось восстановить правила firewall (см. журнал)"
       fi
     fi
   fi
@@ -174,9 +175,9 @@ while true; do
       sleep 2
       if tailscale_firewall_ok; then
         say "правила firewall Tailscale восстановлены"
-        notify_once "NetRules: firewall Tailscale восстановлен"
       else
         say "правила firewall Tailscale пока не восстановлены; следующая попытка не раньше чем через 30 секунд"
+        notify_once "NetRules: firewall Tailscale восстановить не удалось (см. журнал)"
       fi
     fi
   fi
@@ -217,6 +218,68 @@ while true; do
     fi
   fi
 
+  # раз в 10 минут: выбранный узел ITX не должен быть мёртвым. После обновления
+  # подписки узел может остаться в списке провайдера, но не отвечать — тогда GEMINI
+  # уходит в fallback (ITXFAST) и может попасть на узел, который Google блокирует.
+  # Переключаем ITX на самый быстрый живой по данным провайдера itx.
+  if [ ! -f /tmp/mh-itxchk ] || [ "$(date +%s)" -ge "$(cat /tmp/mh-itxchk 2>/dev/null || echo 0)" ]; then
+    echo $(( $(date +%s) + 600 )) > /tmp/mh-itxchk
+    GUARD=$(/opt/bin/python3 - "$AUTH" "$API" <<'PY'
+import json, os, re, subprocess, sys
+auth, api = sys.argv[1], sys.argv[2]
+base = "/opt/etc/mihomo"
+def curl(args):
+    return subprocess.run(["/opt/bin/curl", "-s", "--max-time", "8"] + args,
+                          capture_output=True, text=True).stdout
+try:
+    d = json.loads(curl(["-H", auth, api + "/proxies"])).get("proxies", {})
+    plist = json.loads(curl(["-H", auth, api + "/providers/proxies/itx"])).get("proxies", [])
+except Exception:
+    sys.exit(0)
+cur = ((d.get("ITX") or {}).get("now") or "")
+if not cur:
+    sys.exit(0)
+best = None
+cur_alive = False
+for x in plist:
+    n = x.get("name") or ""
+    if not n:
+        continue
+    delays = []
+    for u in (x.get("extra") or {}).values():
+        h = u.get("history") or []
+        if h:
+            delays.append(h[-1].get("delay", 0) or 0)
+    alive = bool(x.get("alive"))
+    if n == cur:
+        cur_alive = alive
+    if alive:
+        dly = max(delays) if delays else 1
+        if best is None or dly < best[1]:
+            best = (n, dly)
+if cur_alive:
+    sys.exit(0)
+if not best or best[0] == cur:
+    sys.exit(0)
+name = best[0]
+curl(["-o", "/dev/null", "-X", "PUT", "-H", auth, "-H", "Content-Type: application/json",
+      "-d", json.dumps({"name": name}), api + "/proxies/ITX"])
+p = os.path.join(base, "ui.conf")
+try:
+    s = open(p, encoding="utf-8").read()
+except OSError:
+    s = ""
+if re.search(r'^ITX_PIN=', s, re.M):
+    s = re.sub(r'^ITX_PIN=.*$', 'ITX_PIN="%s"' % name, s, count=1, flags=re.M)
+else:
+    s = s.rstrip("\n") + '\nITX_PIN="%s"\n' % name
+open(p, "w", encoding="utf-8").write(s)
+print(name)
+PY
+)
+    [ -n "$GUARD" ] && say "выбранный узел ITX не отвечал — переключил на $GUARD"
+  fi
+
   # раз в 10 минут: не остался ли в PROXY мёртвый узел после перезагрузки конфига
   if [ ! -f /tmp/mh-pincheck ] || [ "$(date +%s)" -ge "$(cat /tmp/mh-pincheck 2>/dev/null || echo 0)" ]; then
     echo $(( $(date +%s) + 600 )) > /tmp/mh-pincheck
@@ -230,7 +293,13 @@ while true; do
   # каждые 30 минут закреплённый узел выбрасывался и страна выхода менялась.
   if [ ! -f /tmp/mh-geochk ] || [ "$(date +%s)" -ge "$(cat /tmp/mh-geochk 2>/dev/null || echo 0)" ]; then
     echo $(( $(date +%s) + 1800 )) > /tmp/mh-geochk
-    CC=$(/opt/bin/curl -s --max-time 8 --proxy "http://127.0.0.1:7890" "https://ipinfo.io/country" 2>/dev/null | tr -d ' \r\n')
+    # ipinfo.io на общих IP отдаёт 429, поэтому страну берём у ifconfig.co (он в правилах
+    # PROXY); ответ — JSON, страну читаем из country_iso.
+    CC=$(/opt/bin/curl -s --max-time 8 --proxy "http://127.0.0.1:7890" "https://ifconfig.co/json" 2>/dev/null | /opt/bin/python3 -c 'import json, sys
+try:
+    print(json.load(sys.stdin).get("country_iso", ""))
+except Exception:
+    print("")' 2>/dev/null | tr -d ' \r\n')
     say "страна выхода туннеля: ${CC:-?}"
     case "$CC" in
       RU|BY|KZ)

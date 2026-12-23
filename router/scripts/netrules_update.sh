@@ -47,21 +47,32 @@ mkdir -p "$BK" 2>/dev/null
 cp -a $BASE/www "$BK/" 2>/dev/null
 cp -a $BASE/*.sh "$BK/" 2>/dev/null
 cp -f $BASE/VERSION "$BK/VERSION" 2>/dev/null
-cp -p $BASE/template.yaml $BASE/rules-claude.yaml "$BK/" 2>/dev/null
+cp -p $BASE/template.yaml "$BK/" 2>/dev/null
 
 # код (пользовательские данные не трогаем)
 cp -f "$DIR/router/www/index.html" $BASE/www/ 2>/dev/null
 cp -f "$DIR/router/www/cgi-bin/api.cgi" $BASE/www/cgi-bin/ 2>/dev/null
-cp -f "$DIR/router/scripts/template.yaml" "$DIR/router/scripts/rules-claude.yaml" $BASE/ 2>/dev/null
-for f in "$DIR"/router/scripts/*.sh "$DIR/router/scripts/update.py" "$DIR/router/scripts/claude_geo_check.py" "$DIR/router/scripts/lighttpd.conf"; do
+cp -f "$DIR/router/scripts/template.yaml" $BASE/ 2>/dev/null
+for f in "$DIR"/router/scripts/*.sh "$DIR"/router/scripts/*.py "$DIR/router/scripts/lighttpd.conf"; do
   [ -f "$f" ] || continue
   b=$(basename "$f")
   case "$b" in
-    ui.conf|rules-proxy.yaml) continue ;;
+    ui.conf|rules-proxy.yaml|rules-itx.yaml|rules-ads.yaml) continue ;;
   esac
   cp -f "$f" $BASE/"$b" 2>/dev/null
 done
 chmod +x $BASE/*.sh $BASE/www/cgi-bin/api.cgi 2>/dev/null
+
+# Claude-функционал удалён (2.4.0): убираем оставшиеся файлы прошлых версий
+rm -f $BASE/rules-claude.yaml $BASE/claude_geo_check.py $BASE/claude-geo.json \
+      $BASE/claude-geo.json.bak $BASE/claude-countries.json $BASE/claude-country 2>/dev/null
+
+# скрипты второй подписки (ITX) живут в /opt/etc/itx
+if [ -d /opt/etc/itx ]; then
+  for f in gemini_check.sh gemini_watch.sh update.sh; do
+    [ -f "$DIR/router/itx/$f" ] && cp -f "$DIR/router/itx/$f" /opt/etc/itx/"$f" 2>/dev/null && chmod +x /opt/etc/itx/"$f" 2>/dev/null
+  done
+fi
 echo "$REMOTE" > $BASE/VERSION
 
 rm -rf $TMP

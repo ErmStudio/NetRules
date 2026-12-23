@@ -1,5 +1,5 @@
 #!/opt/bin/python3
-import json, sys, os, re, time
+import json, sys, os, re
 BASE = "/opt/etc/mihomo"
 
 def q(v):
@@ -114,107 +114,15 @@ def emit(px):
                 L.append("        Host: " + q(h["Host"]))
     return "\n".join(L)
 
-def claude_geo_cache():
-    try:
-        data = json.load(open(os.path.join(BASE, "claude-geo.json"), encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
-
-def claude_country_groups(px):
-    """Emit Claude country groups using measured egress for primary and ITX nodes."""
-    primary = {}
-    itx = {}
-    now = int(time.time())
-    geo = claude_geo_cache()
-    for d in px:
-        record = geo.get(d["name"], {})
-        code = record.get("country", "")
-        try:
-            age = now - int(record.get("checked", 0))
-            valid = (re.fullmatch(r"[A-Z]{2}", code)
-                     and record.get("server") == d["server"]
-                     and int(record.get("port", -1)) == int(d["port"])
-                     and 0 <= age <= 43200)
-        except (TypeError, ValueError):
-            valid = False
-        if valid:
-            primary.setdefault(code, []).append(d["name"])
-    itx_path = os.path.join(BASE, "itx-proxies.yaml")
-    try:
-        for line in open(itx_path, encoding="utf-8"):
-            row = re.search(r'name:\s*"ITX-(\d+)\s+([A-Z]{2})\s+[^"]*".*port:\s*(\d+)', line)
-            if row:
-                num, code, port = row.groups()
-                alias = "NR-CLAUDE-ITX-%s-%s" % (num, code)
-                itx.setdefault(code, []).append((alias, int(port)))
-    except OSError:
-        pass
-    by_country = sorted(set(primary) | set(itx))
-    country_counts = {c: len(set(primary.get(c, []))) for c in by_country}
-    for c in itx:
-        country_counts[c] += len(itx[c])
-    preferred = ""
-    try:
-        preferred = open(os.path.join(BASE, "claude-country"), encoding="utf-8").read().strip().upper()
-    except OSError:
-        pass
-    if re.fullmatch(r"[A-Z]{2}", preferred):
-        if preferred not in by_country:
-            by_country.append(preferred)
-            by_country.sort()
-            country_counts[preferred] = 0
-    else:
-        preferred = ""
-    if not preferred:
-        # Prefer Finland when present; otherwise start with the largest pool
-        # instead of an arbitrary alphabetically first country.
-        preferred = ("FI" if "FI" in by_country else
-                     max(by_country, key=lambda c: country_counts[c]) if by_country else "")
-    if not by_country:
-        with open(os.path.join(BASE, "claude-countries.json"), "w", encoding="utf-8") as f:
-            json.dump({}, f)
-        return ('      - "CLAUDE-UNAVAILABLE"',
-                '  - name: "CLAUDE-UNAVAILABLE"\n    type: select\n    proxies:\n      - REJECT',
-                [], "")
-    country_info = {c: {"name": ISO.get(c, c), "nodes": country_counts[c]} for c in by_country}
-    with open(os.path.join(BASE, "claude-countries.json"), "w", encoding="utf-8") as f:
-        json.dump(country_info, f, ensure_ascii=False)
-    order = [preferred] + [c for c in by_country if c != preferred]
-    root = "\n".join('      - "CLAUDE-%s"' % c for c in order)
-    groups = []
-    proxy_lines = []
-    for c in order:
-        names = sorted(set(primary.get(c, [])))
-        for alias, port in itx.get(c, []):
-            names.append(alias)
-            proxy_lines.extend(['  - name: ' + q(alias), '    type: socks5',
-                                '    server: "127.0.0.1"', '    port: %d' % port,
-                                '    udp: false'])
-        items = "\n".join("      - " + q(n) for n in sorted(names))
-        lines = ['  - name: "CLAUDE-%s"' % c]
-        if items:
-            lines.append('    type: url-test')
-            lines.extend(['    proxies:', items])
-            lines.extend(['    url: http://www.gstatic.com/generate_204',
-                          '    interval: 900', '    tolerance: 50', '    lazy: true'])
-        else:
-            lines.extend(['    type: select', '    proxies:', '      - REJECT'])
-        groups.append("\n".join(lines))
-    return root, "\n".join(groups), order, "\n".join(proxy_lines)
-
 ISO = {
     "PL": "Польша", "DE": "Германия", "FI": "Финляндия", "IT": "Италия",
     "NL": "Нидерланды", "MD": "Молдова", "SE": "Швеция", "EE": "Эстония",
     "RU": "Россия", "EU": "Европа", "US": "США", "GB": "Британия",
     "FR": "Франция", "LV": "Латвия", "LT": "Литва", "TR": "Турция",
     "KZ": "Казахстан", "CH": "Швейцария", "AT": "Австрия", "ES": "Испания",
-    "IL": "Израиль",
     "CZ": "Чехия", "RO": "Румыния", "BG": "Болгария", "HU": "Венгрия",
     "SG": "Сингапур", "JP": "Япония", "HK": "Гонконг", "CA": "Канада",
 }
-
-ISO_CODE = {name: code for code, name in ISO.items()}
 
 
 def country_of(remark):
@@ -231,31 +139,20 @@ def country_of(remark):
     return name
 
 
-def country_codes(data):
-    out = {}
-    for e in data[1:]:
-        code = ""
-        m = re.search("([\U0001F1E6-\U0001F1FF]{2})", e.get("remarks") or "")
-        if m:
-            code = "".join(chr(ord(ch) - 0x1F1E6 + ord("A")) for ch in m.group(1))
-        for o in e.get("outbounds", []):
-            tag = o.get("tag")
-            if tag and o.get("protocol") in ("vless", "trojan") and tag not in out:
-                out[tag] = code
-    return out
-
-
 def write_countries():
     data = json.load(open(os.path.join(BASE, "sub.json"), encoding="utf-8"))
     m = {}
-    codes = country_codes(data)
-    for tag, code in codes.items():
-        m[tag] = ISO.get(code, code or "?")
+    for e in data[1:]:
+        c = country_of(e.get("remarks") or "")
+        for o in e.get("outbounds", []):
+            t = o.get("tag")
+            if t and o.get("protocol") in ("vless", "trojan") and t not in m:
+                m[t] = c
     with open(os.path.join(BASE, "countries.txt"), "w", encoding="utf-8") as f:
         for k in sorted(m):
             f.write("%s|%s\n" % (k, m[k]))
     print("countries=%d" % len(m), file=sys.stderr)
-    return codes
+
 
 def main():
     px = load_proxies(os.path.join(BASE, "sub.json"))
@@ -265,11 +162,8 @@ def main():
     names = [d["name"] for d in px]
     all_flow = "[" + ", ".join(q(n) for n in names) + "]"
     all_lines = "\n".join("      - " + q(n) for n in names)
-    claude_root, claude_groups, claude_codes, claude_itx = claude_country_groups(px)
     tpl = open(os.path.join(BASE, "template.yaml"), encoding="utf-8").read()
-    cfg = (tpl.replace("#PROXIES#", emit(px)).replace("#ALL#", all_flow)
-           .replace("#ALL_PROXY#", all_lines).replace("#CLAUDE_COUNTRIES#", claude_root)
-           .replace("#CLAUDE_GROUPS#", claude_groups).replace("#CLAUDE_ITX_PROXIES#", claude_itx))
+    cfg = tpl.replace("#PROXIES#", emit(px)).replace("#ALL#", all_flow).replace("#ALL_PROXY#", all_lines)
     cfg = cfg.replace("#SECRET#", secret_from_conf() or "change-me")
     cfg_path = os.path.join(BASE, "config.yaml")
     if os.path.exists(cfg_path):
@@ -277,7 +171,6 @@ def main():
     open(cfg_path, "w", encoding="utf-8").write(cfg)
     print("ok, nodes=%d" % len(px))
     write_countries()
-    print("claude country groups=" + ",".join(claude_codes))
     return 0
 
 if __name__ == "__main__":
