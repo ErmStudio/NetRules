@@ -14,7 +14,7 @@ OMV_USER=netbak
 say() { echo "$(date '+%F %T') $1" >> "$LOG"; }
 
 [ -f "$KEY" ] || exit 0
-[ -x /opt/usr/bin/tar ] || { say "нет GNU tar (/opt/usr/bin/tar)"; exit 1; }
+[ -x /opt/bin/tar ] || { say "нет GNU tar (/opt/bin/tar)"; exit 1; }
 
 # не чаще раза в час: бэкап может вызываться и из backup.sh, и из netrules_update
 if [ -f "$LOCK" ]; then
@@ -29,7 +29,7 @@ date +%s > "$LOCK"
 
 TMP=/tmp/netrules-omv.tgz
 rm -f "$TMP"
-if /opt/usr/bin/tar czf "$TMP" -C /storage mihomo-backup netrules-backup restore-kit 2>>"$LOG"; then
+if /opt/bin/tar czf "$TMP" -C /storage mihomo-backup netrules-backup restore-kit 2>>"$LOG"; then
   SIZE=$(wc -c < "$TMP" 2>/dev/null || echo 0)
   if /opt/bin/dbclient -y -i "$KEY" -l "$OMV_USER" "$OMV_HOST" netrules-all < "$TMP" >>"$LOG" 2>&1; then
     say "отправлено на OMV: ${SIZE} байт"
