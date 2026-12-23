@@ -1,7 +1,7 @@
 #!/bin/sh
 PATH=/opt/bin:/opt/sbin:/bin:/sbin:/usr/bin:/usr/sbin
 SRC=/opt/etc/mihomo
-DST=/storage/mihomo-backup/$(date +%Y%m%d)
+DST=/opt/var/backups/mihomo-backup/$(date +%Y%m%d)
 LOG=/opt/var/log/mihomo-backup.log
 KIT=/opt/etc/restore-kit
 STATUS=$SRC/restore-kit-status.txt
@@ -80,16 +80,17 @@ done
   echo "daily-kb: $(du -sk "$DST" 2>/dev/null | awk '{print $1}')"
   echo "integrity: $([ "$KITOK" = "1" ] && echo OK || echo "FAIL:${MISSING}")"
   echo "storage: $(df -k /storage 2>/dev/null | tail -1)"
+  echo "usb: $(df -k /opt 2>/dev/null | tail -1)"
 } > "$STATUS" 2>/dev/null
 if [ "$KITOK" = "0" ]; then
   echo "$(date '+%F %T') restore-kit НЕПОЛНЫЙ:$MISSING" >> $LOG
   /bin/sh /opt/etc/mihomo/notify.sh "NetRules: restore-kit неполный —$MISSING" >/dev/null 2>&1 &
 fi
 
-# ротация ежедневных бэкапов: 7 копий
-ls -1dt /storage/mihomo-backup/*/ 2>/dev/null | tail -n +8 | while read d; do rm -rf "$d"; done
+# ротация ежедневных бэкапов: 7 копий (USB-диск)
+ls -1dt /opt/var/backups/mihomo-backup/*/ 2>/dev/null | tail -n +8 | while read d; do rm -rf "$d"; done
 # бэкапы перед обновлениями NetRules: 10 копий
-ls -1dt /storage/netrules-backup/*/ 2>/dev/null | tail -n +11 | while read d; do rm -rf "$d"; done
+ls -1dt /opt/var/backups/netrules-backup/*/ 2>/dev/null | tail -n +11 | while read d; do rm -rf "$d"; done
 if [ "$(wc -l < $LOG 2>/dev/null || echo 0)" -gt 100 ]; then tail -n 30 $LOG > $LOG.tmp && mv $LOG.tmp $LOG; fi
 
 # отдельный скрипт синхронизации kit — живёт независимо от обновлений NetRules

@@ -81,13 +81,17 @@ while true; do
     fi
   fi
 
-  # раз в час — мягкая проверка Gemini на текущем узле ITX
-  if [ -x /opt/etc/itx/gemini_watch.sh ] && [ "$MN" = "20" ]; then
-    MARK="$D$HN"
-    if [ "$MARK" != "$(cat $BASE/.last_gemini 2>/dev/null)" ]; then
-      echo "$MARK" > $BASE/.last_gemini
-      ( /opt/etc/itx/gemini_watch.sh >/dev/null 2>&1 & )
-    fi
+  # каждые 20 минут (:00,:20,:40) — мягкая проверка Gemini на текущем узле ITX
+  if [ -x /opt/etc/itx/gemini_watch.sh ]; then
+    case "$MN" in
+      00|20|40)
+        MARK="$D$HN$MN"
+        if [ "$MARK" != "$(cat $BASE/.last_gemini 2>/dev/null)" ]; then
+          echo "$MARK" > $BASE/.last_gemini
+          ( /opt/etc/itx/gemini_watch.sh >/dev/null 2>&1 & )
+        fi
+        ;;
+    esac
   fi
 
   # 05:10 ежедневно — бэкап конфигов

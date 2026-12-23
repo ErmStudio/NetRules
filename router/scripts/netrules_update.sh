@@ -41,8 +41,8 @@ tar xzf $TMP/src.tgz -C $TMP 2>/dev/null || fail "не распаковался 
 DIR=$(ls -d $TMP/NetRules-* 2>/dev/null | head -1)
 [ -n "$DIR" ] && [ -d "$DIR/router/www" ] || fail "неожиданная структура архива"
 
-# бэкап текущего состояния
-BK=/storage/netrules-backup/$(date +%Y%m%d-%H%M%S)
+# бэкап текущего состояния (USB-диск, переживает обновления прошивки)
+BK=/opt/var/backups/netrules-backup/$(date +%Y%m%d-%H%M%S)
 mkdir -p "$BK" 2>/dev/null
 cp -a $BASE/www "$BK/" 2>/dev/null
 cp -a $BASE/*.sh "$BK/" 2>/dev/null

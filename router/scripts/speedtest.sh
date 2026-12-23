@@ -112,11 +112,6 @@ BESTC=""
 [ -n "$BEST" ] && BESTC=$(ccname "$BEST")
 [ -n "$BEST" ] && sel "$BEST"
 
-# Закрепляем лучший узел в рабочей группе (одно переключение за прогон)
-[ -n "$BEST" ] && /opt/bin/curl -s -o /dev/null --max-time 8 -X PUT \
-  -H "Authorization: Bearer $SECRET" -H "Content-Type: application/json" \
-  -d "{\"name\":\"$BEST\"}" "$API/proxies/PROXY" 2>/dev/null
-
 OUTJSON=""
 while IFS='|' read -r nd ms b t; do
   [ -z "$nd" ] && continue
@@ -131,6 +126,40 @@ rm -f $TMP
 TS=$(date '+%Y-%m-%d %H:%M')
 printf '{"time":"%s","best":"%s","bestcountry":"%s","results":[%s]}\n' "$TS" "$BEST" "$BESTC" "$OUTJSON" > $OUT
 echo "$(date '+%F %T') тест: лучший $BEST ($BESTC), кандидатов $CAND, до $CAP Б" >> $LOG
+
+# Переключаем PROXY только если новый узел заметно быстрее текущего: иначе каждый
+# прогон убивает установленные соединения без реальной выгоды. Порог: +15%.
+CUR=$(/opt/bin/curl -s --max-time 5 -H "$AUTH" "$API/proxies/PROXY" 2>/dev/null | sed -n 's/.*"now":"\([^"]*\)".*/\1/p')
+DO_PUT=$(/opt/bin/python3 -c '
+import json, sys
+d = {}
+try:
+    d = json.load(open(sys.argv[1], encoding="utf-8"))
+except Exception:
+    pass
+best = (d.get("best") or "")
+cur = sys.argv[2]
+if not best:
+    print(0)
+elif not cur or cur == best:
+    print(1)
+else:
+    mb = {}
+    for r in d.get("results", []):
+        try:
+            mb[r.get("node")] = float(r.get("mbps") or 0)
+        except Exception:
+            pass
+    b, c = mb.get(best, 0), mb.get(cur, 0)
+    print(1 if (c <= 0 or b >= c * 1.15) else 0)
+' "$OUT" "$CUR" 2>/dev/null)
+if [ "$DO_PUT" = "1" ] && [ -n "$BEST" ]; then
+  /opt/bin/curl -s -o /dev/null --max-time 8 -X PUT \
+    -H "Authorization: Bearer $SECRET" -H "Content-Type: application/json" \
+    -d "{\"name\":\"$BEST\"}" "$API/proxies/PROXY" 2>/dev/null
+else
+  echo "$(date '+%F %T') тест: лучший $BEST не заметно лучше текущего ($CUR) — оставляю текущий" >> $LOG
+fi
 
 if [ "$(wc -l < $LOG 2>/dev/null || echo 0)" -gt 300 ]; then
   tail -n 80 $LOG > $LOG.tmp && mv $LOG.tmp $LOG

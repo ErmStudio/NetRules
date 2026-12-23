@@ -4,7 +4,7 @@
 PATH=/opt/bin:/opt/sbin:/bin:/sbin:/usr/bin:/usr/sbin
 SRC=/opt/etc/mihomo
 KIT=/opt/etc/restore-kit
-DST=/storage/mihomo-backup/$(date +%Y%m%d)
+DST=/opt/var/backups/mihomo-backup/$(date +%Y%m%d)
 LOG=/opt/var/log/restore-kit.log
 STATUS=$SRC/restore-kit-status.txt
 LOCK=/tmp/restore-kit.lock

@@ -26,10 +26,10 @@ cd NetRules-main/router
 sh install.sh
 ```
 
-5. Вернуть настройки из бэкапа (`/storage/mihomo-backup/<дата>/`):
+5. Вернуть настройки из бэкапа (`/opt/var/backups/mihomo-backup/<дата>/`):
 
 ```sh
-BK=/storage/mihomo-backup/20261128
+BK=/opt/var/backups/mihomo-backup/20261128
 cp -f $BK/ui.conf $BK/sub.url $BK/config.yaml $BK/template.yaml \
       $BK/rules-proxy.yaml $BK/rules-itx.yaml $BK/rules-ads.yaml \
       $BK/countries.txt $BK/device-names.txt /opt/etc/mihomo/
@@ -63,7 +63,7 @@ sh /opt/etc/itx/update.sh    # скачает подписку, проверит
 
 ## 4. Что бэкапится автоматически
 
-Ежедневно в 05:10 в `/storage/mihomo-backup/<дата>/`:
+Ежедневно в 05:10 в `/opt/var/backups/mihomo-backup/<дата>/`:
 
 - конфиги: `config.yaml`, `template.yaml`, `rules-proxy.yaml`, `rules-itx.yaml`, `rules-ads.yaml`, `sub.url`, `ui.conf`, `VERSION`, `countries.txt`, `device-names.txt`;
 - списки zapret (`nfqws2-lists/`);

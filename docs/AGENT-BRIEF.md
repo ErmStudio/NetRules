@@ -30,7 +30,7 @@ ssh -p 222 root@192.168.1.1          # ключ ~/.ssh/id_ed25519_netrules уж�
 | Секрет API | `/opt/etc/mihomo/ui.conf` → `MIHOMO_SECRET` (**не хардкодить, не публиковать**) |
 | Рабочий каталог | `/opt/etc/mihomo` |
 | Логи | `/opt/var/log/mihomo*.log`, `itx.log` |
-| Бэкапы | `/storage/mihomo-backup/<дата>/`, `/storage/netrules-backup/` |
+| Бэкапы | `/opt/var/backups/mihomo-backup/<дата>/`, `/opt/var/backups/netrules-backup/` |
 | Репозиторий | github.com/ErmStudio/NetRules, push тем же ключом |
 
 Получить секрет для API:
@@ -203,7 +203,7 @@ curl -s -H "Authorization: Bearer $MIHOMO_SECRET" http://127.0.0.1:9090/connecti
 | каждые 15 мин | снапшот трафика |
 | раз в час | замер скорости (закрепляет лучший стабильный узел) |
 | каждые 2 часа | обновление основной подписки + ITX |
-| :20 каждый час | проверка узла Gemini (заморозка нерабочих на 6 часов) |
+| каждые 20 минут (:00/:20/:40) | проверка узла Gemini (заморозка нерабочих на 6 часов) |
 | 05:10 | бэкап на внутреннюю флешку |
 
 ---
@@ -211,8 +211,8 @@ curl -s -H "Authorization: Bearer $MIHOMO_SECRET" http://127.0.0.1:9090/connecti
 ## 9. Откат
 
 1. `cp /opt/etc/mihomo/config.yaml.bak /opt/etc/mihomo/config.yaml` + restart;
-2. или файл из `/storage/mihomo-backup/<дата>/`;
-3. правила — из `/storage/netrules-backup/` или `git checkout` в репозитории;
+2. или файл из `/opt/var/backups/mihomo-backup/<дата>/`;
+3. правила — из `/opt/var/backups/netrules-backup/` или `git checkout` в репозитории;
 4. версия — `VERSION` + тег в GitHub, панель «Обновить» тянет с GitHub (копирует только `*.sh`,
    `update.py`, `www/`; **YAML-правила и `template.yaml` панель не раздаёт** — их править на месте).
 
