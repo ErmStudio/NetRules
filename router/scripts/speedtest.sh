@@ -66,6 +66,24 @@ for n in (d.get('all') or [])[:4]:
 fi
 LIST=$(printf '%s\n%s\n' "$L1" "$L2" | grep -v '^$')
 
+# Узлы, про которые geo_check.py уже выяснил, что выход из RU/BY/KZ, не проверяем
+# и не закрепляем: их подпись в подписке («Германия») врёт, а закрепление такого
+# узла заставляло watchdog каждые 30 минут переключать PROXY и слать уведомление.
+LIST=$(printf '%s\n' "$LIST" | /opt/bin/python3 -c '
+import json, sys
+try:
+    nodes = json.load(open("/opt/etc/mihomo/node_country.json", encoding="utf-8")).get("nodes", {})
+except Exception:
+    nodes = {}
+bad = {k for k, v in nodes.items()
+       if (v.get("cc") if isinstance(v, dict) else v) in ("RU", "BY", "KZ")}
+for line in sys.stdin:
+    line = line.rstrip("\n")
+    ms, _, name = line.partition(" ")
+    if name and name not in bad:
+        print(line)
+')
+
 [ -z "$LIST" ] && { echo "$(date '+%F %T') нет данных о задержках" >> $LOG; exit 1; }
 
 : > $TMP

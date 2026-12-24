@@ -35,6 +35,17 @@ notify_once() {
     /bin/sh /opt/etc/mihomo/notify.sh "$1" >/dev/null 2>&1 &
   fi
 }
+# Уведомление о стране выхода: не чаще раза в N секунд (по умолчанию 10 минут),
+# чтобы затянувшийся подбор узла не превратился в спам в Telegram.
+geo_notified_at=0
+notify_geo() {
+  now=$(date +%s)
+  gap=${2:-600}
+  if [ $((now - geo_notified_at)) -ge "$gap" ]; then
+    geo_notified_at=$now
+    /bin/sh /opt/etc/mihomo/notify.sh "$1" >/dev/null 2>&1 &
+  fi
+}
 
 snapshot_netfilter() {
   {
@@ -287,25 +298,36 @@ PY
   fi
 
   # страна выхода: не оставляем узел из RU/BY/KZ (Google считает регион смешанным)
-  # ВАЖНО: мерить только тот адрес, который реально идёт через PROXY (правило ipinfo.io).
-  # Раньше здесь был www.cloudflare.com — он не попадает ни под одно правило,
-  # уходил DIRECT и проба всегда видела IP самого роутера (RU). Из-за этого
-  # каждые 30 минут закреплённый узел выбрасывался и страна выхода менялась.
+  # ВАЖНО: мерить только тот адрес, который реально идёт через PROXY (правило ifconfig.co).
+  # Подписи стран в подписке врут (узел «Германия» может выходить через RU), поэтому
+  # geo_check.py меряет реальный выход, запоминает его в node_country.json и при
+  # плохой стране сам подбирает проверенный узел (AUTO выбирает по задержке и
+  # возвращал тот же RU-узел — отсюда было сообщение каждые 30 минут).
   if [ ! -f /tmp/mh-geochk ] || [ "$(date +%s)" -ge "$(cat /tmp/mh-geochk 2>/dev/null || echo 0)" ]; then
     echo $(( $(date +%s) + 1800 )) > /tmp/mh-geochk
-    # ipinfo.io на общих IP отдаёт 429, поэтому страну берём у ifconfig.co (он в правилах
-    # PROXY); ответ — JSON, страну читаем из country_iso.
-    CC=$(/opt/bin/curl -s --max-time 8 --proxy "http://127.0.0.1:7890" "https://ifconfig.co/json" 2>/dev/null | /opt/bin/python3 -c 'import json, sys
-try:
-    print(json.load(sys.stdin).get("country_iso", ""))
-except Exception:
-    print("")' 2>/dev/null | tr -d ' \r\n')
-    say "страна выхода туннеля: ${CC:-?}"
-    case "$CC" in
-      RU|BY|KZ)
-        say "страна выхода $CC — переключаю на авто-выбор"
-        /opt/bin/curl -s -o /dev/null --max-time 8 -X PUT -H "$AUTH" -H "Content-Type: application/json" -d '{"name":"AUTO"}' "$API/proxies/PROXY" 2>/dev/null
-        notify_once "NetRules: узел выходил через $CC, переключил на авто-выбор"
+    GEO=$(/opt/bin/python3 /opt/etc/mihomo/geo_check.py 2>/dev/null)
+    case "$GEO" in
+      "OK|"*)
+        GCC=$(printf '%s' "$GEO" | cut -d'|' -f2)
+        GNODE=$(printf '%s' "$GEO" | cut -d'|' -f3)
+        say "страна выхода туннеля: ${GCC:-?} ($GNODE)"
+        ;;
+      "SWITCHED|"*)
+        GFROM=$(printf '%s' "$GEO" | cut -d'|' -f2)
+        GTO=$(printf '%s' "$GEO" | cut -d'|' -f3)
+        GNEW=$(printf '%s' "$GEO" | cut -d'|' -f4)
+        GBAD=$(printf '%s' "$GEO" | cut -d'|' -f5)
+        say "узел $GFROM выходил через $GBAD — переключил на $GTO ($GNEW)"
+        notify_geo "NetRules: узел выходил через $GBAD, переключил на $GTO ($GNEW)" 900
+        ;;
+      "NOGOOD|"*)
+        GBAD=$(printf '%s' "$GEO" | cut -d'|' -f2)
+        GTRIED=$(printf '%s' "$GEO" | cut -d'|' -f3)
+        say "проверенные узлы выходят через $GBAD ($GTRIED шт.) — оставил AUTO, проверю позже"
+        notify_geo "NetRules: не нашёл узел с выходом не из RU/BY/KZ — проверю позже" 21600
+        ;;
+      *)
+        say "проверка страны выхода не удалась: ${GEO:-нет ответа}"
         ;;
     esac
   fi
