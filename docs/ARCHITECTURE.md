@@ -23,6 +23,13 @@
 - `DIRECT`-соединения mihomo уже немаркированные — их досылает zapret в POSTROUTING.
 - QUIC (UDP 443) не проксируется: видео YouTube идёт через QUIC и обходит туннель.
 
+## Tailscale exit-node (телефон через домашний mihomo)
+
+- `tailscaled` на роутере (`hop`, 100.107.189.78) анонсирует `192.168.1.0/24` и exit-node (`0.0.0.0/0`, `::/0`); сокет — `/opt/var/run/tailscaled.sock`, бинарь в `/opt/tailscale/tailscale_1.104.7_arm64/`.
+- Трафик узлов tailnet приходит с адресов `100.64.0.0/10`; в `rules.sh` (`MH_MARK`/`MH_REDIR`) он тоже заворачивается в mihomo redir (TCP 80/443), а `-d 100.64.0.0/10` исключён — к другим узлам tailnet идём напрямую.
+- Анонс exit-node требует подтверждения в админке Tailscale (Machines → hop → Edit route settings → Exit node); после подтверждения `tailscale status --json` показывает `0.0.0.0/0` в `AllowedIPs`.
+- На телефоне: Tailscale → Exit node → `hop`. DNS можно не переопределять: mihomo в redir-режиме проксирует по SNI-домену.
+
 ## DNS
 
 - DoH: Cloudflare и Google (HTTP/2 обязателен для части провайдеров).
