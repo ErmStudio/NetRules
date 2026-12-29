@@ -3,6 +3,9 @@ PATH=/opt/bin:/opt/sbin:/bin:/sbin:/usr/bin:/usr/sbin
 MARK=0x40000000
 REDIR_PORT=7892
 LAN=192.168.1.0/24
+# Tailscale exit-node: телефон в tailnet форвардит весь трафик на роутер.
+# Его источник — адреса 100.64.0.0/10, их тоже нужно заворачивать в mihomo.
+TAILNET=100.64.0.0/10
 LOG=/opt/var/log/mihomo-watchdog.log
 
 apply() {
@@ -12,7 +15,10 @@ apply() {
   iptables -t mangle -A MH_MARK -d 192.168.0.0/16 -j RETURN
   iptables -t mangle -A MH_MARK -d 10.0.0.0/8 -j RETURN
   iptables -t mangle -A MH_MARK -d 172.16.0.0/12 -j RETURN
+  # трафик к другим узлам tailnet (100.x) не проксируем
+  iptables -t mangle -A MH_MARK -d $TAILNET -j RETURN
   iptables -t mangle -A MH_MARK -s $LAN -p tcp -m multiport --dports 80,443 -j MARK --set-mark $MARK
+  iptables -t mangle -A MH_MARK -s $TAILNET -p tcp -m multiport --dports 80,443 -j MARK --set-mark $MARK
   iptables -t mangle -C PREROUTING -j MH_MARK 2>/dev/null || iptables -t mangle -I PREROUTING 1 -j MH_MARK
 
   iptables -t nat -N MH_REDIR 2>/dev/null
@@ -20,7 +26,9 @@ apply() {
   iptables -t nat -A MH_REDIR -d 192.168.0.0/16 -j RETURN
   iptables -t nat -A MH_REDIR -d 10.0.0.0/8 -j RETURN
   iptables -t nat -A MH_REDIR -d 172.16.0.0/12 -j RETURN
+  iptables -t nat -A MH_REDIR -d $TAILNET -j RETURN
   iptables -t nat -A MH_REDIR -s $LAN -p tcp -m multiport --dports 80,443 -j REDIRECT --to-ports $REDIR_PORT
+  iptables -t nat -A MH_REDIR -s $TAILNET -p tcp -m multiport --dports 80,443 -j REDIRECT --to-ports $REDIR_PORT
   iptables -t nat -C PREROUTING -j MH_REDIR 2>/dev/null || iptables -t nat -I PREROUTING 1 -j MH_REDIR
 
   # IPv6 в интернет у провайдера нет, но устройства получают ULA и виснут в таймаутах.
