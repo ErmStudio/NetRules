@@ -31,6 +31,17 @@ apply() {
   iptables -t nat -A MH_REDIR -s $TAILNET -p tcp -m multiport --dports 80,443 -j REDIRECT --to-ports $REDIR_PORT
   iptables -t nat -C PREROUTING -j MH_REDIR 2>/dev/null || iptables -t nat -I PREROUTING 1 -j MH_REDIR
 
+  # DNS из tailnet (телефон через exit-node): молча заворачиваем на резолвер Keenetic.
+  # Иначе телефон на мобильном шлёт запросы на DNS оператора (РФ-фильтрация → NXDOMAIN,
+  # в браузере ERR_NAME_NOT_RESOLVED). Запросы к самому tailnet (MagicDNS 100.100.100.100)
+  # не трогаем.
+  iptables -t nat -N MH_DNS 2>/dev/null
+  iptables -t nat -F MH_DNS
+  iptables -t nat -A MH_DNS -s $TAILNET -d $TAILNET -j RETURN
+  iptables -t nat -A MH_DNS -s $TAILNET -p udp --dport 53 -j REDIRECT --to-ports 53
+  iptables -t nat -A MH_DNS -s $TAILNET -p tcp --dport 53 -j REDIRECT --to-ports 53
+  iptables -t nat -C PREROUTING -j MH_DNS 2>/dev/null || iptables -t nat -I PREROUTING 2 -j MH_DNS
+
   # IPv6 в интернет у провайдера нет, но устройства получают ULA и виснут в таймаутах.
   # Отвечаем отказом, чтобы клиент сразу шёл по IPv4.
   if [ -x /opt/sbin/ip6tables ]; then
@@ -45,6 +56,9 @@ clear() {
   iptables -t nat -D PREROUTING -j MH_REDIR 2>/dev/null
   iptables -t nat -F MH_REDIR 2>/dev/null
   iptables -t nat -X MH_REDIR 2>/dev/null
+  iptables -t nat -D PREROUTING -j MH_DNS 2>/dev/null
+  iptables -t nat -F MH_DNS 2>/dev/null
+  iptables -t nat -X MH_DNS 2>/dev/null
   if [ -x /opt/sbin/ip6tables ]; then
     /opt/sbin/ip6tables -D FORWARD -s fd00::/8 -j REJECT 2>/dev/null
   fi
