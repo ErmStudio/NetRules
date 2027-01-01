@@ -6,6 +6,8 @@
 - **`rules.sh`:** новая цепочка `MH_DNS` в `nat PREROUTING`: UDP/TCP 53 от `100.64.0.0/10` → `REDIRECT --to-ports 53` (локальный dns-proxy Keenetic с DoH Google+Cloudflare). Запросы к `100.64.0.0/10` (MagicDNS 100.100.100.100) возвращаются без изменений.
 - Проверка: `iptables -t nat -S MH_DNS`.
 
+**DNS на роутере (Keenetic, вне репо):** DoH-апстрим `cloudflare-dns.com` удалён (был привязан к `WifiMaster1/WifiStation0` — Wi-Fi-аплинку «Honor 8», а не к основному ISP `GigabitEthernet1`). Добавлены `https://dns.quad9.net/dns-query` и `https://dns.sb/dns-query` на `GigabitEthernet1`; остался `https://dns.google/dns-query` без привязки. Проверка: `ndmc -c "show running-config" | sed -n '/^dns-proxy/,/^!/p'`; замеры с роутера: Google 0.13–0.17 с, Quad9 0.17 с, dns.sb 0.19–0.22 с, 234 запроса — 0 ошибок; все три 127.0.0.1:405xx отвечают.
+
 ## 2.5.3 — 2026-12-29 — Tailscale exit-node: телефон через домашний mihomo
 
 - **Зачем:** роутер теперь может быть exit-узлом Tailscale, чтобы телефон (и любой другой узел tailnet) ходил в интернет через домашний mihomo с теми же обходами, без белого IP.
