@@ -41,57 +41,50 @@ while true; do
     echo "$HM2" > $BASE/.last_hist
     /opt/etc/mihomo/delayhist.sh
   fi
+  # ---------------------------------------------------------------------------
+  # Расписание по ИНТЕРВАЛУ (epoch последнего запуска), а не по «минуте часа».
+  # Цикл спит 300 с, но итерация после fullcheck/обновления подписки длится дольше,
+  # поэтому фаза минут плывёт: условия вида MN = 00|20|40 / MN = 04 / MN = 30
+  # пропускались на много часов (2027-01-02: проверки Gemini не шли с 03:01 до 12:02).
+  # Файлы .last_*_ts хранят epoch; старое имя файла = «ещё не запускалось».
+  # ---------------------------------------------------------------------------
+  NOWTS=$(date +%s)
+  due() {  # $1=файл, $2=интервал, с → 0 если пора запускать
+    v=$(cat "$1" 2>/dev/null)
+    case "$v" in ''|*[!0-9]*) v=0 ;; esac
+    [ "$v" -eq 0 ] && return 0
+    [ $((NOWTS - v)) -ge "$2" ]
+  }
+
   # каждые 15 минут — снапшот трафика (устойчив к перезапускам mihomo)
   MN=$(date +%M)
-  case "$MN" in
-    00|15|30|45)
-      MARK=$(date +%Y%m%d%H%M)
-      if [ "$MARK" != "$(cat $BASE/.last_traffic 2>/dev/null)" ]; then
-        echo "$MARK" > $BASE/.last_traffic
-        /opt/etc/mihomo/traffic_snapshot.sh
-      fi
-      ;;
-  esac
+  if due $BASE/.last_traffic_ts 900; then
+    echo "$NOWTS" > $BASE/.last_traffic_ts
+    /opt/etc/mihomo/traffic_snapshot.sh
+  fi
 
-  # обновление подписки каждые AUTO_SUB_H часов (по умолчанию 4)
+  # обновление подписки: каждые AUTO_SUB_M минут (если задано) или AUTO_SUB_H часов
   ASH="${AUTO_SUB_H:-4}"
-  ASUB=0
-  if [ "${AUTO_SUB_M:-0}" -gt 0 ]; then
-    [ $((MN % AUTO_SUB_M)) -eq 0 ] && ASUB=1
-  elif [ "$ASH" -gt 0 ] && [ $((HN % ASH)) -eq 0 ] && [ "$MN" = "04" ]; then
-    ASUB=1
-  fi
-  if [ "${AUTO_SUB:-1}" = "1" ] && [ "$ASUB" = "1" ]; then
-    MARK="$D$HN"
-    if [ "$MARK" != "$(cat $BASE/.last_sub 2>/dev/null)" ]; then
-      echo "$MARK" > $BASE/.last_sub
-      echo "$(date '+%F %T') задача: обновление подписки" >> $LOG
-      /opt/etc/mihomo/update.sh
-      [ -x /opt/etc/itx/update.sh ] && ( /opt/etc/itx/update.sh >/dev/null 2>&1 & )
-    fi
+  SUBINT=0
+  if [ "${AUTO_SUB_M:-0}" -gt 0 ]; then SUBINT=$((AUTO_SUB_M * 60)); else SUBINT=$((ASH * 3600)); fi
+  if [ "${AUTO_SUB:-1}" = "1" ] && [ "$SUBINT" -gt 0 ] && due $BASE/.last_sub_ts "$SUBINT"; then
+    echo "$NOWTS" > $BASE/.last_sub_ts
+    echo "$(date '+%F %T') задача: обновление подписки" >> $LOG
+    /opt/etc/mihomo/update.sh
+    [ -x /opt/etc/itx/update.sh ] && ( /opt/etc/itx/update.sh >/dev/null 2>&1 & )
   fi
 
-  # 04:30 ежедневно — обновление второй подписки (ITX)
-  if [ -x /opt/etc/itx/update.sh ] && [ "$H" = "04" ] && [ "$MN" = "30" ]; then
-    MARK="$D$H$MN"
-    if [ "$MARK" != "$(cat $BASE/.last_itx 2>/dev/null)" ]; then
-      echo "$MARK" > $BASE/.last_itx
-      echo "$(date '+%F %T') задача: обновление ITX" >> $LOG
-      ( /opt/etc/itx/update.sh >/dev/null 2>&1 & )
-    fi
+  # раз в сутки в 04:xx (любая минута) — обновление второй подписки (ITX)
+  if [ -x /opt/etc/itx/update.sh ] && [ "$H" = "04" ] && [ "$D" != "$(cat $BASE/.last_itx 2>/dev/null)" ]; then
+    echo "$D" > $BASE/.last_itx
+    echo "$(date '+%F %T') задача: обновление ITX" >> $LOG
+    ( /opt/etc/itx/update.sh >/dev/null 2>&1 & )
   fi
 
-  # каждые 20 минут (:00,:20,:40) — мягкая проверка Gemini на текущем узле ITX
-  if [ -x /opt/etc/itx/gemini_watch.sh ]; then
-    case "$MN" in
-      00|20|40)
-        MARK="$D$HN$MN"
-        if [ "$MARK" != "$(cat $BASE/.last_gemini 2>/dev/null)" ]; then
-          echo "$MARK" > $BASE/.last_gemini
-          ( /opt/etc/itx/gemini_watch.sh >/dev/null 2>&1 & )
-        fi
-        ;;
-    esac
+  # каждые 20 минут — мягкая проверка Gemini на текущем узле ITX
+  if [ -x /opt/etc/itx/gemini_watch.sh ] && due $BASE/.last_gemini_ts 1080; then
+    echo "$NOWTS" > $BASE/.last_gemini_ts
+    ( /opt/etc/itx/gemini_watch.sh >/dev/null 2>&1 & )
   fi
 
   # 05:10 ежедневно — бэкап конфигов
