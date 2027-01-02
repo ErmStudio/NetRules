@@ -377,6 +377,23 @@ PY
     fi
   fi
 
+  # Страховка от «слепоты» Gemini-проверок: gemini_state не обновлялся > 45 минут
+  # (планировщик tasks.sh мог не сработать) — запускаем gemini_watch вручную,
+  # не чаще раза в 15 минут.
+  if [ -x /opt/etc/itx/gemini_watch.sh ] && [ -f /opt/etc/itx/gemini_state.txt ]; then
+    GST=$(head -n 1 /opt/etc/itx/gemini_state.txt 2>/dev/null | cut -d'|' -f1)
+    GSE=$(date -d "$GST" +%s 2>/dev/null || echo 0)
+    KICK=$(cat /opt/var/run/gemini_kick_ts 2>/dev/null || echo 0)
+    case "$GSE" in ''|*[!0-9]*) GSE=0 ;; esac
+    case "$KICK" in ''|*[!0-9]*) KICK=0 ;; esac
+    NOWG=$(date +%s)
+    if [ "$GSE" -gt 0 ] && [ $((NOWG - GSE)) -gt 2700 ] && [ $((NOWG - KICK)) -gt 900 ]; then
+      echo "$NOWG" > /opt/var/run/gemini_kick_ts
+      say "gemini_state устарел ($(( (NOWG - GSE) / 60 )) мин) — запускаю gemini_watch"
+      ( /opt/etc/itx/gemini_watch.sh >/dev/null 2>&1 & )
+    fi
+  fi
+
   if [ "$(wc -l < $LOG 2>/dev/null || echo 0)" -gt 300 ]; then
     tail -n 60 $LOG > $LOG.tmp && mv $LOG.tmp $LOG
   fi
