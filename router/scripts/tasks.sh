@@ -71,12 +71,13 @@ while true; do
     echo "$NOWTS" > $BASE/.last_sub_ts
     echo "$(date '+%F %T') задача: обновление подписки" >> $LOG
     /opt/etc/mihomo/update.sh
-    [ -x /opt/etc/itx/update.sh ] && ( /opt/etc/itx/update.sh >/dev/null 2>&1 & )
   fi
 
-  # раз в сутки в 04:xx (любая минута) — обновление второй подписки (ITX)
-  if [ -x /opt/etc/itx/update.sh ] && [ "$H" = "04" ] && [ "$D" != "$(cat $BASE/.last_itx 2>/dev/null)" ]; then
-    echo "$D" > $BASE/.last_itx
+  # вторая подписка (ITX, через неё ходит Gemini) — своя частота ITX_SUB_H часов (по умолчанию 6).
+  # Отдельно от главной: апдейт ITX перезапускает xray (~40 с) и рвёт соединения Gemini.
+  ITXH="${ITX_SUB_H:-6}"
+  if [ -x /opt/etc/itx/update.sh ] && [ "$ITXH" -gt 0 ] && due $BASE/.last_itx_ts $((ITXH * 3600)); then
+    echo "$NOWTS" > $BASE/.last_itx_ts
     echo "$(date '+%F %T') задача: обновление ITX" >> $LOG
     ( /opt/etc/itx/update.sh >/dev/null 2>&1 & )
   fi

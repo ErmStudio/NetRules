@@ -164,4 +164,19 @@ done < "$CANDS"
 prune_frozen
 [ "$TRIES" -eq 0 ] && { say "gemini: нет кандидатов для перебора"; exit 0; }
 say "gemini: рабочих узлов не нашлось за $TRIES попыток"
+
+# Аварийный триггер: возможно, в подписке ITX появились живые узлы — обновляем её вне
+# очереди, не чаще раза в час (иначе каждый прогон gemini_watch будет дёргать апдейт).
+# Метку планового расписания (.last_itx_ts) двигаем, чтобы tasks.sh не запустил апдейт сразу.
+NOWTG=$(date +%s)
+KICKTG=/opt/var/run/itx_kick_ts
+LASTK=$(cat $KICKTG 2>/dev/null || echo 0)
+case "$LASTK" in ''|*[!0-9]*) LASTK=0 ;; esac
+if [ -x /opt/etc/itx/update.sh ] && [ $((NOWTG - LASTK)) -ge 3600 ]; then
+  echo "$NOWTG" > $KICKTG
+  echo "$NOWTG" > /opt/etc/mihomo/.last_itx_ts
+  say "gemini: запускаю внеочередное обновление ITX"
+  ( /opt/etc/itx/update.sh >/dev/null 2>&1 & )
+fi
+
 notify_alert "NetRules: Gemini недоступен, рабочий узел не найден"
