@@ -37,6 +37,16 @@ for f in "$SRC"/scripts/*; do
   esac
 done
 
+# NDMS-хук: возвращает правила при пересборке netfilter (DHCP renew, IPsec rekey)
+if [ -d "$SRC/scripts/netfilter.d" ]; then
+  mkdir -p /opt/etc/ndm/netfilter.d
+  for f in "$SRC"/scripts/netfilter.d/*; do
+    [ -f "$f" ] || continue
+    b=$(basename "$f")
+    cp -f "$f" /opt/etc/ndm/netfilter.d/"$b" && chmod +x /opt/etc/ndm/netfilter.d/"$b"
+  done
+fi
+
 say "4/7 настройки"
 if [ ! -f "$BASE/ui.conf" ]; then
   cp -f "$BASE/ui.conf.example" "$BASE/ui.conf" 2>/dev/null || printf 'MIHOMO_API="http://127.0.0.1:9090"\nMIHOMO_SECRET="change-me"\n' > "$BASE/ui.conf"

@@ -23,6 +23,12 @@ if [ -d /opt/etc/nfqws2/lists ]; then
   cp -f /opt/etc/nfqws2/lists/* "$DST/nfqws2-lists/" 2>/dev/null
 fi
 
+# NDMS-хук netfilter.d (возвращает правила при пересборке netfilter)
+if [ -d /opt/etc/ndm/netfilter.d ]; then
+  mkdir -p "$DST/ndm-netfilter.d"
+  cp -f /opt/etc/ndm/netfilter.d/* "$DST/ndm-netfilter.d/" 2>/dev/null
+fi
+
 # расширение «вторая подписка» (если установлено)
 if [ -d /opt/etc/itx ]; then
   mkdir -p "$DST/itx"

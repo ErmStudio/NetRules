@@ -49,6 +49,11 @@ if [ -d "$KIT" ]; then
   [ -d "$SRC/www" ] && cp -a "$SRC/www/." "$KIT/mihomo/www/" 2>/dev/null
   [ -f /opt/etc/nfqws2/nfqws2.conf ] && cp -f /opt/etc/nfqws2/nfqws2.conf "$KIT/nfqws2/" 2>/dev/null
   [ -d /opt/etc/nfqws2/lists ] && cp -f /opt/etc/nfqws2/lists/* "$KIT/nfqws2/lists/" 2>/dev/null
+  # NDMS-хук netfilter.d — восстановление кита должно вернуть и его
+  if [ -d /opt/etc/ndm/netfilter.d ]; then
+    mkdir -p "$KIT/ndm-netfilter.d"
+    cp -f /opt/etc/ndm/netfilter.d/* "$KIT/ndm-netfilter.d/" 2>/dev/null
+  fi
   chmod 600 "$KIT/mihomo/ui.conf" "$KIT/mihomo/sub.url" 2>/dev/null
   (
     echo "Restore kit — Keenetic Hopper KN-3811"

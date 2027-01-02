@@ -63,6 +63,17 @@ for f in "$DIR"/router/scripts/*.sh "$DIR"/router/scripts/*.py "$DIR/router/scri
 done
 chmod +x $BASE/*.sh $BASE/www/cgi-bin/api.cgi 2>/dev/null
 
+# NDMS-хук: возвращает правила NetRules при пересборке netfilter (продление DHCP по WAN,
+# rekey IPsec/L2TP) — иначе mangle-цепочка MH_MARK пропадает до следующей проверки watchdog.
+if [ -d "$DIR/router/scripts/netfilter.d" ]; then
+  mkdir -p /opt/etc/ndm/netfilter.d
+  for f in "$DIR"/router/scripts/netfilter.d/*; do
+    [ -f "$f" ] || continue
+    b=$(basename "$f")
+    cp -f "$f" /opt/etc/ndm/netfilter.d/"$b" 2>/dev/null && chmod +x /opt/etc/ndm/netfilter.d/"$b" 2>/dev/null
+  done
+fi
+
 # Claude-функционал удалён (2.4.0): убираем оставшиеся файлы прошлых версий
 rm -f $BASE/rules-claude.yaml $BASE/claude_geo_check.py $BASE/claude-geo.json \
       $BASE/claude-geo.json.bak $BASE/claude-countries.json $BASE/claude-country 2>/dev/null

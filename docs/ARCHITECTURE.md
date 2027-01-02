@@ -22,6 +22,7 @@
 - Помеченный трафик zapret не трогает (`mark 0x40000000` — «пропустить»).
 - `DIRECT`-соединения mihomo уже немаркированные — их досылает zapret в POSTROUTING.
 - QUIC (UDP 443) не проксируется: видео YouTube идёт через QUIC и обходит туннель.
+- NDMS пересобирает netfilter при продлении DHCP по WAN и rekey IPsec/L2TP, затирая mangle-цепочку `MH_MARK` (nat `MH_REDIR` остаётся). Возврат мгновенный — NDMS-хук `/opt/etc/ndm/netfilter.d/200-netrules.sh` (репо: `router/scripts/netfilter.d/`), watchdog — страховка.
 
 ## Tailscale exit-node (телефон через домашний mihomo)
 

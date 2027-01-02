@@ -163,9 +163,15 @@ curl -s -H "Authorization: Bearer $MIHOMO_SECRET" http://127.0.0.1:9090/connecti
 - **NDMS сам пересобирает netfilter** на событиях интерфейсов: rekey IPsec/L2TP
   (`IpSec::Netfilter: start reloading netfilter configuration`) и продление DHCP по WAN.
   При этом сносится **только** mangle-цепочка `MH_MARK`; nat-цепочка `MH_REDIR` остаётся,
-  то есть проксированию это не мешает. Происходит ~85 раз в сутки (у нас — 2 L2TP + DHCP
-  по WiFi-станции раз в 30 мин). Watchdog возвращает правило за 1–2 секунды; в Telegram
-  про такие пропажи не пишем, иначе получается сообщение каждые 30 минут. Проверка:
+  то есть проксированию это не мешает — но пропадает метка `0x40000000`, по которой zapret2
+  пропускает трафик, уходящий в mihomo (mihomo копирует метку входящего соединения на свой
+  выход — проверено: помеченные пакеты уходят с eth3). Происходит ~85 раз в сутки.
+  **Возврат — NDMS-хук `/opt/etc/ndm/netfilter.d/200-netrules.sh`** (в репо
+  `router/scripts/netfilter.d/`): Keenetic вызывает скрипты из этого каталога при
+  пересборке netfilter с `$table` и `$type`; хук на `mangle|nat` сразу запускает
+  `rules.sh apply`. Ставится `install.sh` и `netrules_update.sh`, входит в бэкап и кит.
+  Watchdog остаётся страховкой (раз в 15 с; в Telegram пишет только при сбое).
+  Проверка: `ls /opt/etc/ndm/netfilter.d/`, `cat /opt/var/log/netfilter-hook.log` (пробник).
   `ndmc -c "show log" | grep -i netfilter`.
 - **`ITX_PIN` нельзя хранить полным именем узла.** Имя содержит задержку и меняется при
   каждом обновлении подписки (`ITX-08 DE 89ms` → `ITX-08 PL 77ms`), поэтому `PUT` уходил
